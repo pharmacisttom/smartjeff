@@ -80,6 +80,20 @@ npm run db:preflight
 
 บันทึกผลละเอียดอยู่ใน `tmp/p3-validation` และ `tmp/a0-*.log` ซึ่งไม่อยู่ในระบบควบคุมรุ่น
 
+## การแก้ไขความเข้ากันได้บน Linux / MySQL 8 (2026-11-28 – 2026-11-29)
+
+พบปัญหาในงาน CI บน Linux MySQL 8.0 ระหว่างรัน `20261121000000_p3_inventory_foundation`:
+
+- **สาเหตุรากฐาน**: MySQL 8.0 และ 8.4 ไม่อนุญาตให้ `CHECK` constraint อ้างอิงคอลัมน์ที่อยู่ใน foreign key แบบ `ON UPDATE CASCADE` (Error 3823) ใน `20261121000000_p3_inventory_foundation` มี `CHECK` constraint 8 ข้อบน 6 ตาราง (`MaterialUnitConversion`, `MaterialRequisition`, `GoodsReceipt`, `StockTransfer`, `StockAdjustment`, `InventoryMovement`) ที่อ้างถึงคอลัมน์ใน foreign key 16 เส้นซึ่งเดิมตั้งเป็น `ON UPDATE CASCADE` นอกจากนี้ `20261124000000_release_schema_alignment` เดิมใช้คำสั่ง `RENAME TABLE` แบบรวม 4 ตารางทันทีเมื่อ `@@lower_case_table_names = 0` ซึ่งจะล้มเหลวหากบางตารางเป็นตัวพิมพ์เล็กอยู่แล้ว
+- **แนวทางแก้ไขโดยไม่แก้ประวัติเดิม**: ไม่แก้ไขไฟล์ migration ประวัติศาสตร์ทั้ง 10 ชุดแรก (`20260917150000` ถึง `20261003000000`) จึงคงค่า checksum ของประวัติเดิมทั้งหมดไว้ แก้ไขเฉพาะ migration ที่ยังไม่เคยนำไปใช้ในฐานข้อมูลจริง:
+  - ปรับ `prisma/schema.prisma` และ `20261121000000_p3_inventory_foundation/migration.sql` เปลี่ยน foreign key ทั้ง 16 เส้นที่เกี่ยวข้องเป็น `ON UPDATE RESTRICT` (`onUpdate: Restrict`) โดยคง `CHECK` constraint ทั้ง 17 ข้อ (รวม `material_conversion_check`) และ trigger ทั้ง 4 ตัวไว้ครบถ้วน
+  - ปรับ `20261124000000_release_schema_alignment/migration.sql` ให้ตรวจสอบ `information_schema.TABLES` ด้วย `utf8mb4_bin` แยกทีละตารางก่อนเปลี่ยนชื่อทั้ง 4 ตารางสิทธิ์บน Linux
+  - เพิ่มการทดสอบเชิงลบสำหรับ `MaterialUnitConversion` (`factor <= 0`, หน่วยต้นทาง/ปลายทางซ้ำกัน, ช่วงวันมีผลไม่ถูกต้อง, การเปลี่ยนรหัส `UnitOfMeasure` ที่ถูกอ้างอิงผ่าน `ON UPDATE RESTRICT`) และการแยกสิทธิ์อนุมัติ `StockTransfer` ใน `tests/integration/p3-database.test.ts`
+- **ผลตรวจที่รันจริงในรอบซ่อมแซม**:
+  - ทดสอบบน MySQL `8.4.9` แบบแยกชุด (isolated datadir บน loopback port `3309`) ผ่านทั้ง fresh chain 13 migrations, upgrade จาก schema อ้างอิง `07a6dff2`, upgrade จากสำเนา 10-migration baseline พร้อม `db:preflight -- --history-only` ก่อนปรับฐานและ `db:preflight` หลังปรับฐาน (`schemaDiff: MATCH`), DB integration tests 42 กรณี, unit tests 149 กรณี, typecheck, lint (คำเตือนเดิม 3 จุด), ตรวจเส้นทาง 115 เส้นทาง และ production build
+  - ทดสอบบน GitHub Actions Linux (`ubuntu-latest`, `@@lower_case_table_names = 0`) ผ่านทั้ง `mysql:8.0` และ `mysql:8.4` ครบทุกขั้นตอน รวมถึง `verify-p3-database.ts`, preflight ก่อน/หลัง migration และ build
+  - **ขอบเขตที่ยังต้องดำเนินการต่อบน VPS**: เครื่องพัฒนานี้ไม่สามารถเข้าถึงฐานสำรอง `smartop_restore_verify_20261128T134723Z` บน Ubuntu MySQL `8.4.13` โดยตรง การทดสอบอัปเกรดบนสำเนาแบบใช้แล้วทิ้งจากฐานข้อมูลดังกล่าวด้วยบัญชีทดสอบเฉพาะต้องรันบนเครื่อง VPS จริงก่อนเปิดใช้งาน staging/production และไม่ได้แตะต้อง `smartop_demo`, `smartop_restore_verify_20261128T134723Z`, `rayongcoop_db`, PM2 หรือ Nginx แต่อย่างใด
+
 ## งานถัดไปตามแผน
 
 1. คืนสำเนาฐานเดิมที่ได้รับอนุญาต ตรวจความคลาดเคลื่อนและรับรองแผนฐานอ้างอิง ก่อนใช้ migration จริง

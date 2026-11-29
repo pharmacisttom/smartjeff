@@ -98,6 +98,8 @@ describe.skipIf(!testUrl)('P3 database foundation (real isolated MySQL-compatibl
   it('enforces transfer warehouse boundaries and distinct source/destination', async () => {
     const base = { organizationId: org, refNo: uid(), fromWarehouseId: 'p3-warehouse', toWarehouseId: 'p3-destination', reason: 'synthetic transfer', createdById: actor };
     await expect(db.stockTransfer.create({ data: { ...base, toWarehouseId: 'p3-warehouse' } })).rejects.toThrow();
+    await expect(db.stockTransfer.create({ data: { ...base, approvedById: actor, approvedAt: date, status: 'APPROVED' } })).rejects.toThrow();
+    await expect(db.stockTransfer.create({ data: { ...base, status: 'APPROVED' } })).rejects.toThrow();
     const transfer = await db.stockTransfer.create({ data: base });
     await expect(db.stockTransferLine.create({ data: { organizationId: org, transferId: transfer.id, fromWarehouseId: 'p3-warehouse', toWarehouseId: 'p3-destination', fromLocationId: 'p3-destination-loc', toLocationId: 'p3-warehouse-loc', lineNo: 1, materialId: 'p3-material', quantity: 1 } })).rejects.toMatchObject({ code: 'P2003' });
   });
@@ -179,10 +181,11 @@ describe.skipIf(!testUrl)('P3 database foundation (real isolated MySQL-compatibl
     await expect(db.materialUnitConversion.update({ where: { id: conversion.id }, data: { fromUnitId: 'p3-uom' } })).rejects.toThrow();
     await expect(db.materialUnitConversion.update({ where: { id: conversion.id }, data: { effectiveTo: date } })).rejects.toThrow();
 
-    // Reject duplicate effective start for the same material and unit pair, and deleting referenced UOMs.
+    // Reject duplicate effective start for the same material and unit pair, and updating or deleting referenced UOMs.
     await expect(db.materialUnitConversion.create({
       data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '15', effectiveFrom: date },
     })).rejects.toMatchObject({ code: 'P2002' });
+    await expect(db.unitOfMeasure.update({ where: { id: box.id }, data: { id: 'p3-uom-box-renamed' } })).rejects.toMatchObject({ code: 'P2003' });
     await expect(db.unitOfMeasure.delete({ where: { id: box.id } })).rejects.toMatchObject({ code: 'P2003' });
   });
 
