@@ -3,8 +3,67 @@
 -- Windows lower_case_table_names=1 already stores them that way; Linux case-sensitive
 -- servers still have the original uppercase names from the sync-schema migration.
 SET @smartop_case_sql = IF(
-  @@lower_case_table_names = 0,
-  'RENAME TABLE `Role` TO `role`, `RolePermission` TO `rolepermission`, `ApprovalAuthority` TO `approvalauthority`, `AccessRequest` TO `accessrequest`',
+  @@lower_case_table_names = 0
+  AND EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'Role'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'role'
+  ),
+  'RENAME TABLE `Role` TO `role`',
+  'DO 0'
+);
+PREPARE smartop_case_stmt FROM @smartop_case_sql;
+EXECUTE smartop_case_stmt;
+DEALLOCATE PREPARE smartop_case_stmt;
+
+SET @smartop_case_sql = IF(
+  @@lower_case_table_names = 0
+  AND EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'RolePermission'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'rolepermission'
+  ),
+  'RENAME TABLE `RolePermission` TO `rolepermission`',
+  'DO 0'
+);
+PREPARE smartop_case_stmt FROM @smartop_case_sql;
+EXECUTE smartop_case_stmt;
+DEALLOCATE PREPARE smartop_case_stmt;
+
+SET @smartop_case_sql = IF(
+  @@lower_case_table_names = 0
+  AND EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'ApprovalAuthority'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'approvalauthority'
+  ),
+  'RENAME TABLE `ApprovalAuthority` TO `approvalauthority`',
+  'DO 0'
+);
+PREPARE smartop_case_stmt FROM @smartop_case_sql;
+EXECUTE smartop_case_stmt;
+DEALLOCATE PREPARE smartop_case_stmt;
+
+SET @smartop_case_sql = IF(
+  @@lower_case_table_names = 0
+  AND EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'AccessRequest'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = 'accessrequest'
+  ),
+  'RENAME TABLE `AccessRequest` TO `accessrequest`',
   'DO 0'
 );
 PREPARE smartop_case_stmt FROM @smartop_case_sql;

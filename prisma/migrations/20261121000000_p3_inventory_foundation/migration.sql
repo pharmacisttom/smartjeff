@@ -391,7 +391,7 @@ CREATE INDEX `GoodsReceipt_organizationId_inventoryStatus_idx` ON `GoodsReceipt`
 CREATE UNIQUE INDEX `GoodsReceipt_organizationId_id_key` ON `GoodsReceipt`(`organizationId`, `id`);
 
 -- AddForeignKey
-ALTER TABLE `GoodsReceipt` ADD CONSTRAINT `GoodsReceipt_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `GoodsReceipt` ADD CONSTRAINT `GoodsReceipt_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `MaterialCategory` ADD CONSTRAINT `MaterialCategory_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -415,10 +415,10 @@ ALTER TABLE `MaterialLegacyMapping` ADD CONSTRAINT `MaterialLegacyMapping_legacy
 ALTER TABLE `MaterialUnitConversion` ADD CONSTRAINT `MaterialUnitConversion_materialId_fkey` FOREIGN KEY (`materialId`) REFERENCES `Material`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `MaterialUnitConversion` ADD CONSTRAINT `MaterialUnitConversion_fromUnitId_fkey` FOREIGN KEY (`fromUnitId`) REFERENCES `UnitOfMeasure`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `MaterialUnitConversion` ADD CONSTRAINT `MaterialUnitConversion_fromUnitId_fkey` FOREIGN KEY (`fromUnitId`) REFERENCES `UnitOfMeasure`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `MaterialUnitConversion` ADD CONSTRAINT `MaterialUnitConversion_toUnitId_fkey` FOREIGN KEY (`toUnitId`) REFERENCES `UnitOfMeasure`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `MaterialUnitConversion` ADD CONSTRAINT `MaterialUnitConversion_toUnitId_fkey` FOREIGN KEY (`toUnitId`) REFERENCES `UnitOfMeasure`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `MaterialPriceHistory` ADD CONSTRAINT `MaterialPriceHistory_materialId_fkey` FOREIGN KEY (`materialId`) REFERENCES `Material`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -469,19 +469,19 @@ ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId
 ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_locationId_fkey` FOREIGN KEY (`organizationId`, `locationId`) REFERENCES `WarehouseLocation`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_requisitionLine_fkey` FOREIGN KEY (`organizationId`, `materialId`, `requisitionLineId`) REFERENCES `MaterialRequisitionLine`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_requisitionLine_fkey` FOREIGN KEY (`organizationId`, `materialId`, `requisitionLineId`) REFERENCES `MaterialRequisitionLine`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_locationId_rece_fkey` FOREIGN KEY (`organizationId`, `materialId`, `locationId`, `receiptLineId`) REFERENCES `GoodsReceiptLine`(`organizationId`, `materialId`, `locationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_locationId_rece_fkey` FOREIGN KEY (`organizationId`, `materialId`, `locationId`, `receiptLineId`) REFERENCES `GoodsReceiptLine`(`organizationId`, `materialId`, `locationId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_transferLineId_fkey` FOREIGN KEY (`organizationId`, `materialId`, `transferLineId`) REFERENCES `StockTransferLine`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_transferLineId_fkey` FOREIGN KEY (`organizationId`, `materialId`, `transferLineId`) REFERENCES `StockTransferLine`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_locationId_adju_fkey` FOREIGN KEY (`organizationId`, `materialId`, `locationId`, `adjustmentLineId`) REFERENCES `StockAdjustmentLine`(`organizationId`, `materialId`, `locationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_locationId_adju_fkey` FOREIGN KEY (`organizationId`, `materialId`, `locationId`, `adjustmentLineId`) REFERENCES `StockAdjustmentLine`(`organizationId`, `materialId`, `locationId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_returnOfId_fkey` FOREIGN KEY (`organizationId`, `materialId`, `returnOfId`) REFERENCES `InventoryMovement`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `InventoryMovement` ADD CONSTRAINT `InventoryMovement_organizationId_materialId_returnOfId_fkey` FOREIGN KEY (`organizationId`, `materialId`, `returnOfId`) REFERENCES `InventoryMovement`(`organizationId`, `materialId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -493,10 +493,10 @@ ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_siteId_fke
 ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_projectId_fkey` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_requestedById_fkey` FOREIGN KEY (`requestedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_requestedById_fkey` FOREIGN KEY (`requestedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_finalApprovedById_fkey` FOREIGN KEY (`finalApprovedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `MaterialRequisition` ADD CONSTRAINT `MaterialRequisition_finalApprovedById_fkey` FOREIGN KEY (`finalApprovedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `MaterialRequisitionLine` ADD CONSTRAINT `MaterialRequisitionLine_organizationId_requisitionId_fkey` FOREIGN KEY (`organizationId`, `requisitionId`) REFERENCES `MaterialRequisition`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -529,16 +529,16 @@ ALTER TABLE `GoodsReceiptLine` ADD CONSTRAINT `GoodsReceiptLine_organizationId_l
 ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_organizationId_fromWarehouseId_fkey` FOREIGN KEY (`organizationId`, `fromWarehouseId`) REFERENCES `Warehouse`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_organizationId_fromWarehouseId_fkey` FOREIGN KEY (`organizationId`, `fromWarehouseId`) REFERENCES `Warehouse`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_organizationId_toWarehouseId_fkey` FOREIGN KEY (`organizationId`, `toWarehouseId`) REFERENCES `Warehouse`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_organizationId_toWarehouseId_fkey` FOREIGN KEY (`organizationId`, `toWarehouseId`) REFERENCES `Warehouse`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_createdById_fkey` FOREIGN KEY (`createdById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_createdById_fkey` FOREIGN KEY (`createdById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_approvedById_fkey` FOREIGN KEY (`approvedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockTransfer` ADD CONSTRAINT `StockTransfer_approvedById_fkey` FOREIGN KEY (`approvedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `StockTransferLine` ADD CONSTRAINT `StockTransferLine_organizationId_fromWarehouseId_toWarehous_fkey` FOREIGN KEY (`organizationId`, `fromWarehouseId`, `toWarehouseId`, `transferId`) REFERENCES `StockTransfer`(`organizationId`, `fromWarehouseId`, `toWarehouseId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -559,10 +559,10 @@ ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_organizationId_fke
 ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_organizationId_warehouseId_fkey` FOREIGN KEY (`organizationId`, `warehouseId`) REFERENCES `Warehouse`(`organizationId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_createdById_fkey` FOREIGN KEY (`createdById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_createdById_fkey` FOREIGN KEY (`createdById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
-ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_approvedById_fkey` FOREIGN KEY (`approvedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `StockAdjustment` ADD CONSTRAINT `StockAdjustment_approvedById_fkey` FOREIGN KEY (`approvedById`) REFERENCES `User`(`id`) ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
 ALTER TABLE `StockAdjustmentLine` ADD CONSTRAINT `StockAdjustmentLine_organizationId_warehouseId_adjustmentId_fkey` FOREIGN KEY (`organizationId`, `warehouseId`, `adjustmentId`) REFERENCES `StockAdjustment`(`organizationId`, `warehouseId`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE;

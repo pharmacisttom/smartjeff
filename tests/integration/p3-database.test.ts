@@ -141,6 +141,51 @@ describe.skipIf(!testUrl)('P3 database foundation (real isolated MySQL-compatibl
     await expect(db.materialPriceHistory.create({ data: { ...base, effectiveTo: new Date('2026-11-20T00:00:00Z') } })).rejects.toThrow();
   });
 
+  it('stores valid unit conversions and rejects non-positive factors, identical units, or invalid effective dates', async () => {
+    const box = await db.unitOfMeasure.create({ data: { id: 'p3-uom-box', code: `BOX_${uid()}`, nameTh: 'กล่อง' } });
+    const later = new Date('2026-12-31T00:00:00.000Z');
+    const conversion = await db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '12.500000', effectiveFrom: date, effectiveTo: later },
+    });
+    expect(conversion.factor.toFixed(6)).toBe('12.500000');
+    const openEnded = await db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '24', effectiveFrom: later, effectiveTo: null },
+    });
+    expect(openEnded.effectiveTo).toBeNull();
+
+    // Reject zero or negative conversion factors.
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '0', effectiveFrom: new Date('2027-01-01T00:00:00.000Z') },
+    })).rejects.toThrow();
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '-2.5', effectiveFrom: new Date('2027-01-02T00:00:00.000Z') },
+    })).rejects.toThrow();
+
+    // Reject identical source and target units.
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: 'p3-uom', toUnitId: 'p3-uom', factor: '1', effectiveFrom: new Date('2027-01-03T00:00:00.000Z') },
+    })).rejects.toThrow();
+
+    // Reject equal or inverted effective dates.
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '10', effectiveFrom: date, effectiveTo: date },
+    })).rejects.toThrow();
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '10', effectiveFrom: date, effectiveTo: new Date('2026-11-20T00:00:00.000Z') },
+    })).rejects.toThrow();
+
+    // Reject invalid updates to an existing conversion row.
+    await expect(db.materialUnitConversion.update({ where: { id: conversion.id }, data: { factor: '0' } })).rejects.toThrow();
+    await expect(db.materialUnitConversion.update({ where: { id: conversion.id }, data: { fromUnitId: 'p3-uom' } })).rejects.toThrow();
+    await expect(db.materialUnitConversion.update({ where: { id: conversion.id }, data: { effectiveTo: date } })).rejects.toThrow();
+
+    // Reject duplicate effective start for the same material and unit pair, and deleting referenced UOMs.
+    await expect(db.materialUnitConversion.create({
+      data: { materialId: 'p3-material', fromUnitId: box.id, toUnitId: 'p3-uom', factor: '15', effectiveFrom: date },
+    })).rejects.toMatchObject({ code: 'P2002' });
+    await expect(db.unitOfMeasure.delete({ where: { id: box.id } })).rejects.toMatchObject({ code: 'P2003' });
+  });
+
   it('atomically rolls back operation and movement, prevents duplicates, and makes ledger append-only', async () => {
     const adjustment = await db.stockAdjustment.create({ data: { organizationId: org, warehouseId: 'p3-warehouse', refNo: uid(), reason: 'synthetic opening', isOpening: true, createdById: actor, approvedById: 'p3-approver', approvedAt: date, status: 'APPROVED' } });
     const line = await db.stockAdjustmentLine.create({ data: { organizationId: org, adjustmentId: adjustment.id, warehouseId: 'p3-warehouse', lineNo: 1, materialId: 'p3-material', locationId: 'p3-warehouse-loc', countedQty: 2, expectedQtySnapshot: 0, expectedBalanceVersion: 0, quantityDelta: 2, valueDelta: 20 } });

@@ -12,9 +12,13 @@ jobs:
   linux-mysql:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql-version: ['8.0', '8.4']
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:${{ matrix.mysql-version }}
         env:
           MYSQL_ROOT_PASSWORD: synthetic-ci-password
           MYSQL_ROOT_HOST: '%'
@@ -46,6 +50,28 @@ jobs:
       - run: npm run check:routes
       - name: Fresh migrations, populated upgrade and database integration tests
         run: node --import tsx scripts/verify-p3-database.ts
+      - name: Verify MySQL version and preflight gates before/after migration
+        shell: bash
+        run: |
+          node --input-type=module -e "
+            import { PrismaClient } from '@prisma/client';
+            import { spawnSync } from 'node:child_process';
+            const db = new PrismaClient({ log: [] });
+            const ver = await db.\$queryRawUnsafe('SELECT VERSION() AS v, CAST(@@lower_case_table_names AS CHAR) AS lctn');
+            console.log('CI MySQL version:', JSON.stringify(ver));
+            await db.\$executeRawUnsafe('CREATE DATABASE smartop_ci_preflight_probe CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            await db.\$disconnect();
+            const probeUrl = 'mysql://root:synthetic-ci-password@127.0.0.1:3306/smartop_ci_preflight_probe';
+            const pre = spawnSync('npm', ['run', 'db:preflight', '--', '--history-only'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
+            console.log('Before migration preflight:', pre.stdout);
+            if (pre.status !== 0) process.exit(pre.status || 1);
+            const deploy = spawnSync('npx', ['prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
+            console.log(deploy.stdout, deploy.stderr);
+            if (deploy.status !== 0) process.exit(deploy.status || 1);
+            const post = spawnSync('npm', ['run', 'db:preflight'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
+            console.log('After migration preflight:', post.stdout);
+            if (post.status !== 0) process.exit(post.status || 1);
+          "
       - name: Build against isolated migrated database
         shell: bash
         run: |
@@ -56,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-mysql-validation
+          name: linux-mysql-${{ matrix.mysql-version }}-validation
           path: |
             tmp/p3-validation/report.json
             tmp/p3-validation/*.log

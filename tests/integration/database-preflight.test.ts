@@ -21,7 +21,7 @@ function check(historyOnly = false, databaseUrl = url!) {
   return { code: run.status, report: JSON.parse(run.stdout || run.stderr) };
 }
 
-describe.skipIf(!url)('read-only release gate on isolated MariaDB', () => {
+describe.skipIf(!url)('read-only release gate on isolated MySQL-compatible database', () => {
   afterAll(async () => { await db.$disconnect(); });
   it('accepts real migrated history and exact schema without changing either', async () => {
     const before = await db.$queryRaw`SELECT id, checksum, finished_at FROM _prisma_migrations ORDER BY id`;

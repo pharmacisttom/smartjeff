@@ -1110,7 +1110,7 @@ model GoodsReceipt {
   createdAt        DateTime                @default(now())
   items            GoodsReceiptItem[]
   organizationId   String?
-  organization     Organization?           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  organization     Organization?           @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   inventoryStatus  InventoryDocumentStatus @default(DRAFT)
   inventoryVersion Int                     @default(0)
   materialLines    GoodsReceiptLine[]
@@ -1753,9 +1753,9 @@ model MaterialUnitConversion {
   materialId    String
   material      Material      @relation(fields: [materialId], references: [id], onDelete: Restrict)
   fromUnitId    String
-  fromUnit      UnitOfMeasure @relation("MaterialUnitFrom", fields: [fromUnitId], references: [id], onDelete: Restrict)
+  fromUnit      UnitOfMeasure @relation("MaterialUnitFrom", fields: [fromUnitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   toUnitId      String
-  toUnit        UnitOfMeasure @relation("MaterialUnitTo", fields: [toUnitId], references: [id], onDelete: Restrict)
+  toUnit        UnitOfMeasure @relation("MaterialUnitTo", fields: [toUnitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   factor        Decimal       @db.Decimal(18, 6)
   effectiveFrom DateTime
   effectiveTo   DateTime?
@@ -1889,15 +1889,15 @@ model InventoryMovement {
   valueAfter        Decimal                   @db.Decimal(24, 6)
   balanceVersion    Int
   requisitionLineId String?
-  requisitionLine   MaterialRequisitionLine?  @relation(fields: [organizationId, materialId, requisitionLineId], references: [organizationId, materialId, id], onDelete: Restrict)
+  requisitionLine   MaterialRequisitionLine?  @relation(fields: [organizationId, materialId, requisitionLineId], references: [organizationId, materialId, id], onDelete: Restrict, onUpdate: Restrict)
   receiptLineId     String?
-  receiptLine       GoodsReceiptLine?         @relation(fields: [organizationId, materialId, locationId, receiptLineId], references: [organizationId, materialId, locationId, id], onDelete: Restrict)
+  receiptLine       GoodsReceiptLine?         @relation(fields: [organizationId, materialId, locationId, receiptLineId], references: [organizationId, materialId, locationId, id], onDelete: Restrict, onUpdate: Restrict)
   transferLineId    String?
-  transferLine      StockTransferLine?        @relation(fields: [organizationId, materialId, transferLineId], references: [organizationId, materialId, id], onDelete: Restrict)
+  transferLine      StockTransferLine?        @relation(fields: [organizationId, materialId, transferLineId], references: [organizationId, materialId, id], onDelete: Restrict, onUpdate: Restrict)
   adjustmentLineId  String?
-  adjustmentLine    StockAdjustmentLine?      @relation(fields: [organizationId, materialId, locationId, adjustmentLineId], references: [organizationId, materialId, locationId, id], onDelete: Restrict)
+  adjustmentLine    StockAdjustmentLine?      @relation(fields: [organizationId, materialId, locationId, adjustmentLineId], references: [organizationId, materialId, locationId, id], onDelete: Restrict, onUpdate: Restrict)
   returnOfId        String?
-  returnOf          InventoryMovement?        @relation("MovementReturn", fields: [organizationId, materialId, returnOfId], references: [organizationId, materialId, id], onDelete: Restrict)
+  returnOf          InventoryMovement?        @relation("MovementReturn", fields: [organizationId, materialId, returnOfId], references: [organizationId, materialId, id], onDelete: Restrict, onUpdate: Restrict)
   returns           InventoryMovement[]       @relation("MovementReturn")
   createdAt         DateTime                  @default(now())
   acknowledgements  MaterialAcknowledgement[]
@@ -1928,9 +1928,9 @@ model MaterialRequisition {
   periodEnd         DateTime?                 @db.Date
   status            MaterialRequisitionStatus @default(DRAFT)
   requestedById     String
-  requestedBy       User                      @relation("MaterialRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedBy       User                      @relation("MaterialRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   finalApprovedById String?
-  finalApprovedBy   User?                     @relation("MaterialApprover", fields: [finalApprovedById], references: [id], onDelete: Restrict)
+  finalApprovedBy   User?                     @relation("MaterialApprover", fields: [finalApprovedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   finalApprovedAt   DateTime?
   notes             String?                   @db.Text
   version           Int                       @default(0)
@@ -2017,14 +2017,14 @@ model StockTransfer {
   organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   refNo           String
   fromWarehouseId String
-  fromWarehouse   Warehouse               @relation("TransferFrom", fields: [organizationId, fromWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  fromWarehouse   Warehouse               @relation("TransferFrom", fields: [organizationId, fromWarehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   toWarehouseId   String
-  toWarehouse     Warehouse               @relation("TransferTo", fields: [organizationId, toWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  toWarehouse     Warehouse               @relation("TransferTo", fields: [organizationId, toWarehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   status          InventoryDocumentStatus @default(DRAFT)
   createdById     String
-  createdBy       User                    @relation("TransferCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy       User                    @relation("TransferCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvedById    String?
-  approvedBy      User?                   @relation("TransferApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedBy      User?                   @relation("TransferApprover", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvedAt      DateTime?
   postedAt        DateTime?
   reason          String                  @db.Text
@@ -2073,9 +2073,9 @@ model StockAdjustment {
   reason         String                  @db.Text
   isOpening      Boolean                 @default(false)
   createdById    String
-  createdBy      User                    @relation("AdjustmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy      User                    @relation("AdjustmentCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvedById   String?
-  approvedBy     User?                   @relation("AdjustmentApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedBy     User?                   @relation("AdjustmentApprover", fields: [approvedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   approvedAt     DateTime?
   postedAt       DateTime?
   version        Int                     @default(0)
