@@ -62,14 +62,14 @@ jobs:
             await db.\$executeRawUnsafe('CREATE DATABASE smartop_ci_preflight_probe CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             await db.\$disconnect();
             const probeUrl = 'mysql://root:synthetic-ci-password@127.0.0.1:3306/smartop_ci_preflight_probe';
-            const pre = spawnSync('npm', ['run', 'db:preflight', '--', '--history-only'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
-            console.log('Before migration preflight:', pre.stdout);
+            const pre = spawnSync('node', ['--import', 'tsx', 'scripts/check-database-readiness.ts', '--history-only'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
+            console.log('Before migration preflight:', pre.stdout, pre.stderr);
             if (pre.status !== 0) process.exit(pre.status || 1);
             const deploy = spawnSync('npx', ['prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
             console.log(deploy.stdout, deploy.stderr);
             if (deploy.status !== 0) process.exit(deploy.status || 1);
-            const post = spawnSync('npm', ['run', 'db:preflight'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
-            console.log('After migration preflight:', post.stdout);
+            const post = spawnSync('node', ['--import', 'tsx', 'scripts/check-database-readiness.ts'], { env: { ...process.env, DATABASE_URL: probeUrl }, encoding: 'utf8' });
+            console.log('After migration preflight:', post.stdout, post.stderr);
             if (post.status !== 0) process.exit(post.status || 1);
           "
       - name: Build against isolated migrated database
