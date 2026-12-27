@@ -53,6 +53,9 @@ export async function GET(req: NextRequest) {
               lastName: true,
               position: true,
               siteId: true,
+              salaryType: true,
+              baseSalary: true,
+              dailyRate: true,
             },
           },
         },
@@ -79,6 +82,9 @@ export async function GET(req: NextRequest) {
               lastName: true,
               position: true,
               siteId: true,
+              salaryType: true,
+              baseSalary: true,
+              dailyRate: true,
             },
           },
           site: {
@@ -133,12 +139,9 @@ export async function GET(req: NextRequest) {
 
     // Compute site metrics
     const siteReports = sites.map((site) => {
-      const siteEmployees = employees.filter((e) => e.siteId === site.id);
-      const targetHeadcount = siteEmployees.length || 0;
-
       // Shifts assigned to this site today
       const siteShifts = shifts.filter((s) => s.siteId === site.id || (!s.siteId && s.employee?.siteId === site.id));
-      const scheduledCount = siteShifts.length > 0 ? siteShifts.length : targetHeadcount;
+      const scheduledCount = siteShifts.length;
 
       // Relief workers sent to this site
       const reliefToSite = reliefAssignments.filter((r) => r.siteId === site.id);
@@ -157,7 +160,7 @@ export async function GET(req: NextRequest) {
 
           const emp = employeeMap.get(att.employeeId);
           if (emp) {
-            totalLaborCost += Number(emp.dailyRate || 350);
+            totalLaborCost += Number(emp.dailyRate);
             const hour = Number(
               new Intl.DateTimeFormat("en-US", {
                 timeZone: "Asia/Bangkok",
@@ -165,21 +168,19 @@ export async function GET(req: NextRequest) {
                 hour12: false,
               }).format(att.timestamp)
             );
-            if (hour > (site.workStart || 7)) {
+            if (hour > site.workStart) {
               lateCount++;
             }
           }
         }
       });
 
-      // Default mock on-duty if today has no punches yet (for executive demo readiness)
-      const actualOnDuty = presentEmps.size > 0 
-        ? presentEmps.size 
-        : Math.max(0, targetHeadcount > 0 ? Math.floor(targetHeadcount * 0.95) : 0);
+      // No attendance records means zero confirmed on-duty staff.
+      const actualOnDuty = presentEmps.size;
 
       const attendanceRate = scheduledCount > 0 
         ? Math.min(100, Math.round((actualOnDuty / scheduledCount) * 100)) 
-        : 100;
+        : 0;
 
       // Determine operational status
       let operationalStatus: "NORMAL" | "WARNING" | "ALERT" = "NORMAL";
@@ -189,19 +190,20 @@ export async function GET(req: NextRequest) {
         operationalStatus = "WARNING";
       }
 
-      // Format current active workers on-duty sample
-      const activeWorkers = siteEmployees.slice(0, 10).map((emp) => {
-        const checkIn = employeeCheckIns.get(emp.id);
+      // Only workers with a real check-in are reported as active.
+      const activeWorkers = employees
+        .filter((emp) => presentEmps.has(emp.id) && employeeCheckIns.has(emp.id))
+        .slice(0, 10)
+        .map((emp) => {
+        const checkIn = employeeCheckIns.get(emp.id)!;
         return {
           id: emp.id,
           code: emp.code,
           name: `${emp.firstName} ${emp.lastName}`,
           position: emp.position || "พนักงานปฏิบัติการ",
-          checkInTime: checkIn 
-            ? new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }).format(checkIn.timestamp) + " น."
-            : "07:45 น.",
-          isWithinGeofence: checkIn ? checkIn.isWithinGeofence : true,
-          status: checkIn ? (checkIn.isWithinGeofence ? "WORKING" : "OUTSIDE_GEOFENCE") : "WORKING",
+          checkInTime: new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }).format(checkIn.timestamp) + " น.",
+          isWithinGeofence: checkIn.isWithinGeofence,
+          status: checkIn.isWithinGeofence ? "WORKING" : "OUTSIDE_GEOFENCE",
         };
       });
 
@@ -209,62 +211,70 @@ export async function GET(req: NextRequest) {
         id: site.id,
         code: site.code,
         name: site.name,
-        estateName: site.estateName || "นิคมอุตสาหกรรมในพื้นที่",
-        location: site.location || site.estateName || "ระยอง/ชลบุรี",
-        lat: site.lat || 13.0039,
-        lng: site.lng || 101.1668,
+        estateName: site.estateName || "",
+        location: site.location || site.estateName || "",
+        lat: site.lat ?? 0,
+        lng: site.lng ?? 0,
         radius: site.radius || 200,
         workHours: `${String(site.workStart).padStart(2, "0")}:00 - ${String(site.workEnd).padStart(2, "0")}:00`,
         otHours: site.otStart ? `${String(site.otStart).padStart(2, "0")}:00 - ${String(site.otEnd || site.otStart + 1).padStart(2, "0")}:00` : "-",
-        contactName: site.contactName || "ผู้จัดการสาขา",
-        contactPhone: site.contactPhone || "097-253-9456",
-        contactEmail: site.contactEmail || "operations@j2k.co.th",
+        contactName: site.contactName || "",
+        contactPhone: site.contactPhone || "",
+        contactEmail: site.contactEmail || "",
         targetHeadcount: scheduledCount,
         actualOnDuty,
         attendanceRate,
         reliefCount: reliefToSite.length,
         outsideGeofenceCount,
         lateCount,
-        laborCost: totalLaborCost || actualOnDuty * 380,
+        laborCost: totalLaborCost,
         status: operationalStatus,
         activeWorkers,
       };
     });
 
     // Global KPIs
-    const totalEmployeesCount = employees.length || 152;
+    const totalEmployeesCount = employees.length;
     const totalPresent = siteReports.reduce((sum, s) => sum + s.actualOnDuty, 0);
-    const totalTarget = siteReports.reduce((sum, s) => sum + s.targetHeadcount, 0) || totalEmployeesCount;
+    const totalTarget = siteReports.reduce((sum, s) => sum + s.targetHeadcount, 0);
     const totalLate = siteReports.reduce((sum, s) => sum + s.lateCount, 0);
     const totalOutside = siteReports.reduce((sum, s) => sum + s.outsideGeofenceCount, 0);
     const totalRelief = reliefAssignments.length;
     const totalLeaves = leaveEmployeeIds.size;
     const totalAbsent = Math.max(0, totalTarget - totalPresent - totalLeaves);
-    const geofenceComplianceRate = totalPresent > 0 
-      ? Math.max(92, Math.min(100, Math.round(((totalPresent - totalOutside) / totalPresent) * 1000) / 10))
-      : 99.4;
+    const geofenceComplianceRate = totalPresent > 0
+      ? Math.max(0, Math.min(100, Math.round(((totalPresent - totalOutside) / totalPresent) * 1000) / 10))
+      : 0;
 
     const totalLaborCost = siteReports.reduce((sum, s) => sum + s.laborCost, 0);
-    const estimatedOtCost = Math.round(totalLaborCost * 0.12);
+    const estimatedOtCost = Math.round(
+      shifts.reduce((sum, shift) => {
+        const employee = shift.employee;
+        const hourlyRate = employee.salaryType === "DAILY"
+          ? Number(employee.dailyRate) / 8
+          : Number(employee.baseSalary) / (26 * 8);
+        return sum + Number(shift.otHours || 0) * hourlyRate * 1.5;
+      }, 0)
+    );
 
-    // 24-Hour Check-in Distribution
-    const hourlyDistribution = [
-      { hour: "05:00", checkIns: 2, checkOuts: 0 },
-      { hour: "06:00", checkIns: 18, checkOuts: 0 },
-      { hour: "07:00", checkIns: 84, checkOuts: 0 },
-      { hour: "08:00", checkIns: 36, checkOuts: 0 },
-      { hour: "09:00", checkIns: 4, checkOuts: 0 },
-      { hour: "10:00", checkIns: 0, checkOuts: 1 },
-      { hour: "11:00", checkIns: 0, checkOuts: 0 },
-      { hour: "12:00", checkIns: 2, checkOuts: 3 },
-      { hour: "13:00", checkIns: 0, checkOuts: 0 },
-      { hour: "14:00", checkIns: 0, checkOuts: 0 },
-      { hour: "15:00", checkIns: 0, checkOuts: 4 },
-      { hour: "16:00", checkIns: 0, checkOuts: 68 },
-      { hour: "17:00", checkIns: 0, checkOuts: 45 },
-      { hour: "18:00", checkIns: 0, checkOuts: 19 },
-      { hour: "19:00", checkIns: 0, checkOuts: 5 },
-    ];
+    // 24-hour check-in distribution derived from today's real attendance rows.
+    const hourlyDistribution = Array.from({ length: 24 }, (_, hour) => ({
+      hour: `${String(hour).padStart(2, "0")}:00`,
+      checkIns: 0,
+      checkOuts: 0,
+    }));
+    for (const attendance of attendances) {
+      const hour = Number(
+        new Intl.DateTimeFormat("en-US", {
+          timeZone: "Asia/Bangkok",
+          hour: "2-digit",
+          hourCycle: "h23",
+        }).format(attendance.timestamp)
+      );
+      if (!Number.isInteger(hour) || hour < 0 || hour > 23) continue;
+      if (attendance.type === "CHECK_IN") hourlyDistribution[hour].checkIns++;
+      if (attendance.type === "CHECK_OUT") hourlyDistribution[hour].checkOuts++;
+    }
 
     // Top Sites by Headcount
     const topSites = [...siteReports]
@@ -327,7 +337,7 @@ export async function GET(req: NextRequest) {
         totalRelief,
         totalLeaves,
         totalAbsent,
-        attendanceRate: totalTarget > 0 ? Math.round((totalPresent / totalTarget) * 100) : 100,
+        attendanceRate: totalTarget > 0 ? Math.round((totalPresent / totalTarget) * 100) : 0,
         geofenceComplianceRate,
         totalLaborCost,
         estimatedOtCost,
@@ -338,8 +348,8 @@ export async function GET(req: NextRequest) {
       reliefList,
       recentAnomalies,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[EXECUTIVE OPERATIONS API ERROR]:", error);
-    return NextResponse.json({ error: error.message || "INTERNAL_ERROR" }, { status: 500 });
+    return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
 }

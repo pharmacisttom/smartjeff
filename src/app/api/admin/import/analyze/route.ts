@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
     const totalRows = analysis.sheets.reduce((sum, sheet) => sum + sheet.rowCount, 0);
     const job = await prisma.importJob.upsert({
       where: { fileHash_importType: { fileHash: analysis.fileHash, importType } },
-      update: { fileName: file.name, status: "ANALYZING", totalRows },
-      create: { fileName: file.name, fileHash: analysis.fileHash, importType, status: "ANALYZING", uploadedById: auth.session.sub, totalRows },
+      update: { fileName: file.name, status: "ANALYZED", totalRows },
+      create: { fileName: file.name, fileHash: analysis.fileHash, importType, status: "ANALYZED", uploadedById: auth.session.sub, totalRows },
       select: { id: true, status: true, createdAt: true },
     });
     await prisma.auditLog.create({ data: { userId: auth.session.sub, action: "IMPORT_UPLOADED", entity: "ImportJob", entityId: job.id, metadata: JSON.stringify({ importType, sheetCount: analysis.sheets.length, totalRows }) } });

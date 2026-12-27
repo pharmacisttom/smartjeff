@@ -1,53 +1,86 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromRequest } from "@/lib/auth-jwt";
 import { AuthorizationService } from "@/server/services/authorization.service";
+import { validateImportFile } from "@/lib/import/excel";
+import { AuditService } from "@/server/services/audit.service";
 
-function parseExcelDate(val: any): Date | null {
-  if (!val) return null;
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    return val;
+function parseExcelDate(value: unknown): Date | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  if (typeof value === "number") {
+    const parsed = XLSX.SSF.parse_date_code(value);
+    if (parsed) return new Date(Date.UTC(parsed.y, parsed.m - 1, parsed.d));
   }
-  if (typeof val === "number") {
-    // Excel serial date
-    const d = XLSX.SSF.parse_date_code(val);
-    if (d) return new Date(Date.UTC(d.y, d.m - 1, d.d));
-  }
-  if (typeof val === "string") {
-    const s = val.trim();
-    // Try YYYY-MM-DD
-    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
-      const parts = s.split("-");
-      return new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(text)) {
+      const parts = text.split("-");
+      return new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
     }
-    // Try DD/MM/YYYY
-    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)) {
-      const parts = s.split("/");
-      let year = parseInt(parts[2]);
-      if (year > 2500) year -= 543; // Buddhist era to CE
-      return new Date(Date.UTC(year, parseInt(parts[1]) - 1, parseInt(parts[0])));
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(text)) {
+      const parts = text.split("/");
+      let year = Number(parts[2]);
+      if (year > 2500) year -= 543;
+      return new Date(Date.UTC(year, Number(parts[1]) - 1, Number(parts[0])));
     }
-    const d = new Date(s);
-    if (!isNaN(d.getTime())) return d;
+    const parsed = new Date(text);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
   }
   return null;
 }
 
-function normalizePhone(val: any): string | null {
-  if (!val) return null;
-  let pStr = String(val).trim().replace(/[\s-]/g, "");
-  if (/^\d{8,9}$/.test(pStr) && !pStr.startsWith("0")) {
-    pStr = "0" + pStr;
-  }
-  if (pStr.length === 10) {
-    return `${pStr.slice(0, 3)}-${pStr.slice(3, 6)}-${pStr.slice(6)}`;
-  }
-  if (pStr.length === 9) {
-    return `${pStr.slice(0, 3)}-${pStr.slice(3, 6)}-${pStr.slice(6)}`;
-  }
-  return String(val).trim();
+function normalizePhone(value: unknown): string | null {
+  if (!value) return null;
+  let digits = String(value).trim().replace(/[\s-]/g, "");
+  if (/^\d{8,9}$/.test(digits) && !digits.startsWith("0")) digits = `0${digits}`;
+  if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  if (digits.length === 9) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return String(value).trim();
 }
+
+function text(value: unknown): string {
+  return value === null || value === undefined ? "" : String(value).trim();
+}
+
+function optionalText(value: unknown): string | null {
+  const result = text(value);
+  return result || null;
+}
+
+function positiveAmount(value: unknown): number | null {
+  const raw = text(value).replace(/,/g, "");
+  if (!raw) return null;
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+type EmployeeImportRow = {
+  rowNumber: number;
+  code: string;
+  prefix: string | null;
+  firstName: string;
+  lastName: string;
+  nationality: string;
+  phone: string | null;
+  idCardNo: string | null;
+  birthDate: Date | null;
+  startDate: Date | null;
+  gender: "MALE" | "FEMALE";
+  siteId: string;
+  position: string;
+  salaryType: "DAILY" | "MONTHLY";
+  baseSalary: number;
+  dailyRate: number;
+  insurance: string | null;
+  hospital: string | null;
+  bankName: string | null;
+  bankAccount: string | null;
+  education: string | null;
+  hometown: string | null;
+};
 
 export async function POST(req: NextRequest) {
   try {
@@ -55,243 +88,346 @@ export async function POST(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ message: "กรุณาเข้าสู่ระบบก่อนทำรายการ" }, { status: 401 });
     }
-
     const authResult = await AuthorizationService.authorize({
       userId: session.sub,
       permission: "employee.create",
     });
-
     if (!authResult.allowed) {
       return NextResponse.json({ message: "คุณไม่มีสิทธิ์นำเข้าข้อมูลพนักงาน" }, { status: 403 });
     }
 
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
+    const file = formData.get("file");
     const updateDuplicates = formData.get("updateDuplicates") === "true";
-
-    if (!file) {
-      return NextResponse.json({ message: "กรุณาแนบไฟล์ Excel (.xlsx หรือ .xls)" }, { status: 400 });
+    if (!(file instanceof File)) {
+      return NextResponse.json({ message: "กรุณาแนบไฟล์ Excel (.xlsx)" }, { status: 400 });
+    }
+    try {
+      validateImportFile(file.name, file.size);
+    } catch (error) {
+      return NextResponse.json(
+        { message: error instanceof Error ? error.message : "ไฟล์ไม่ถูกต้อง" },
+        { status: 400 }
+      );
     }
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const wb = XLSX.read(buffer, { type: "buffer", cellDates: true });
-
-    // Use first sheet or named sheet
-    const sheetName = wb.SheetNames.find((s) => s.includes("รายชื่อ") || s.includes("Employee")) || wb.SheetNames[0];
-    const ws = wb.Sheets[sheetName];
-    if (!ws) {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const fileHash = createHash("sha256").update(buffer).digest("hex");
+    let workbook: XLSX.WorkBook;
+    try {
+      workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+    } catch {
+      return NextResponse.json({ message: "อ่านไฟล์ Excel ไม่สำเร็จ" }, { status: 400 });
+    }
+    const sheetName =
+      workbook.SheetNames.find((name) => name.includes("รายชื่อ") || name.includes("Employee")) ||
+      workbook.SheetNames[0];
+    const sheet = sheetName ? workbook.Sheets[sheetName] : undefined;
+    if (!sheet) {
       return NextResponse.json({ message: "ไม่พบชีตข้อมูลพนักงานในไฟล์" }, { status: 400 });
     }
 
-    const rawRows = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1 });
+    const rawRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: null, raw: true });
     if (!rawRows || rawRows.length < 2) {
       return NextResponse.json({ message: "ไฟล์ Excel ไม่มีแถวข้อมูลสำหรับนำเข้า" }, { status: 400 });
     }
-
-    // Find header index
     let headerRowIdx = -1;
-    for (let i = 0; i < Math.min(rawRows.length, 5); i++) {
-      const rowStr = (rawRows[i] || []).join(" ");
-      if (rowStr.includes("รหัส") || rowStr.includes("Code") || rowStr.includes("ชื่อ")) {
-        headerRowIdx = i;
+    for (let index = 0; index < Math.min(rawRows.length, 5); index++) {
+      const row = text((rawRows[index] || []).join(" "));
+      if (row.includes("รหัส") || row.includes("Code") || row.includes("ชื่อ")) {
+        headerRowIdx = index;
         break;
       }
     }
-
     if (headerRowIdx === -1) {
       return NextResponse.json({ message: "ไม่พบหัวตารางที่ถูกต้องในไฟล์ Excel" }, { status: 400 });
     }
 
-    // Map sites into lookup map (by code uppercase and by name)
-    const allSites = await prisma.site.findMany();
+    const allSites = await prisma.site.findMany({ select: { id: true, code: true, name: true } });
     const siteMap = new Map<string, string>();
-    allSites.forEach((s) => {
-      siteMap.set(s.code.trim().toUpperCase(), s.id);
-      siteMap.set(s.name.trim().toLowerCase(), s.id);
-    });
-
-    const defaultSiteId = allSites[0]?.id;
+    for (const site of allSites) {
+      siteMap.set(`code:${site.code.trim().toUpperCase()}`, site.id);
+      siteMap.set(`name:${site.name.trim().toLowerCase()}`, site.id);
+    }
 
     const dataRows = rawRows.slice(headerRowIdx + 1);
-    let createdCount = 0;
-    let updatedCount = 0;
-    let skippedCount = 0;
-    const errors: { row: number; code?: string; name?: string; reason: string }[] = [];
+    const errors: { row: number; code?: string; reason: string }[] = [];
+    const rows: EmployeeImportRow[] = [];
+    const seenCodes = new Set<string>();
+    let blankRows = 0;
 
-    for (let idx = 0; idx < dataRows.length; idx++) {
-      const r = dataRows[idx];
-      const rowNum = headerRowIdx + idx + 2;
-
-      if (!r || r.length === 0 || !r.some((c) => c !== null && c !== undefined && String(c).trim() !== "")) {
-        continue; // Skip empty rows
-      }
-
-      const rawCode = r[0] ? String(r[0]).trim() : "";
-      const rawPrefix = r[1] ? String(r[1]).trim() : null;
-      const rawFirstName = r[2] ? String(r[2]).trim() : "";
-      const rawLastName = r[3] ? String(r[3]).trim() : "";
-      const rawNationality = r[4] ? String(r[4]).trim() : "ไทย";
-      const rawPhone = r[5];
-      const rawIdCard = r[6] ? String(r[6]).trim() : null;
-      const rawBirthDate = r[7];
-      const rawStartDate = r[8];
-      const rawGender = r[9] ? String(r[9]).trim() : "ชาย";
-      const rawSite = r[10] ? String(r[10]).trim() : "";
-      const rawPosition = r[11] ? String(r[11]).trim() : "พนักงานบริการทั่วไป";
-      const rawSalaryType = r[12] ? String(r[12]).trim() : "รายเดือน";
-      const rawBaseSalary = r[13];
-      const rawDailyRate = r[14];
-      const rawInsurance = r[15] ? String(r[15]).trim() : null;
-      const rawHospital = r[16] ? String(r[16]).trim() : null;
-      const rawBankName = r[17] ? String(r[17]).trim() : null;
-      const rawBankAccount = r[18] ? String(r[18]).trim() : null;
-      const rawEducation = r[19] ? String(r[19]).trim() : null;
-      const rawHometown = r[20] ? String(r[20]).trim() : null;
-
-      // Validation
-      if (!rawCode) {
-        errors.push({ row: rowNum, reason: "ไม่มีรหัสพนักงาน (เว้นว่าง)" });
-        continue;
-      }
-      if (!rawFirstName) {
-        errors.push({ row: rowNum, code: rawCode, reason: "ไม่มีชื่อพนักงาน" });
+    for (let index = 0; index < dataRows.length; index++) {
+      const row = dataRows[index];
+      const rowNumber = headerRowIdx + index + 2;
+      if (!row || !row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== "")) {
+        blankRows++;
         continue;
       }
 
-      // Resolve Site
-      let targetSiteId = siteMap.get(rawSite.toUpperCase()) || siteMap.get(rawSite.toLowerCase());
-      if (!targetSiteId) {
-        // Try substring match with allSites
-        const matched = allSites.find(
-          (s) =>
-            s.code.toUpperCase().includes(rawSite.toUpperCase()) ||
-            s.name.toLowerCase().includes(rawSite.toLowerCase())
-        );
-        targetSiteId = matched ? matched.id : defaultSiteId;
-      }
+      const code = text(row[0]);
+      const firstName = text(row[2]);
+      const lastName = text(row[3]);
+      const siteText = text(row[10]);
+      const salaryTypeText = text(row[12]) || "รายเดือน";
+      const isDaily = salaryTypeText.includes("วัน") || salaryTypeText.toUpperCase().includes("DAILY");
+      const baseSalaryInput = positiveAmount(row[13]);
+      const dailyRateInput = positiveAmount(row[14]);
+      const rowErrors: string[] = [];
 
-      if (!targetSiteId) {
-        errors.push({ row: rowNum, code: rawCode, reason: "ไม่พบไซต์งานในระบบ" });
+      if (!code) rowErrors.push("ไม่มีรหัสพนักงาน");
+      if (!firstName) rowErrors.push("ไม่มีชื่อพนักงาน");
+      if (code && seenCodes.has(code.toUpperCase())) rowErrors.push("รหัสพนักงานซ้ำภายในไฟล์");
+      seenCodes.add(code.toUpperCase());
+
+      const siteId = siteText
+        ? siteMap.get(`code:${siteText.toUpperCase()}`) || siteMap.get(`name:${siteText.toLowerCase()}`)
+        : undefined;
+      if (!siteText) rowErrors.push("ไม่มีชื่อหรือรหัสไซต์งาน");
+      else if (!siteId) rowErrors.push("ไม่พบไซต์งานที่ตรงกับรหัสหรือชื่อในระบบ");
+
+      const baseSalary = isDaily ? 0 : baseSalaryInput;
+      const dailyRate = isDaily ? dailyRateInput : 0;
+      if (!isDaily && baseSalary === null) rowErrors.push("เงินเดือนรายเดือนต้องเป็นตัวเลขมากกว่า 0");
+      if (isDaily && dailyRate === null) rowErrors.push("ค่าจ้างรายวันต้องเป็นตัวเลขมากกว่า 0");
+
+      if (rowErrors.length) {
+        errors.push({ row: rowNumber, code: code || undefined, reason: rowErrors.join("; ") });
         continue;
       }
 
-      // Resolve Phone
-      const phone = normalizePhone(rawPhone);
-
-      // Resolve Gender
-      const gender =
-        rawGender.toLowerCase().includes("หญิง") ||
-        rawGender.toLowerCase().includes("female") ||
-        rawGender.toLowerCase() === "f"
-          ? "FEMALE"
-          : "MALE";
-
-      // Resolve Salary Type & Amounts
-      const isDaily =
-        rawSalaryType.includes("วัน") ||
-        rawSalaryType.toUpperCase().includes("DAILY");
-      const salaryType = isDaily ? "DAILY" : "MONTHLY";
-      const baseSalary = parseFloat(String(rawBaseSalary || 0).replace(/,/g, "")) || (isDaily ? 0 : 12000);
-      const dailyRate = parseFloat(String(rawDailyRate || 0).replace(/,/g, "")) || (isDaily ? 400 : 0);
-
-      // Resolve Dates
-      const birthDate = parseExcelDate(rawBirthDate);
-      const startDate = parseExcelDate(rawStartDate);
-
-      try {
-        const existing = await prisma.employee.findUnique({
-          where: { code: rawCode },
-        });
-
-        if (existing) {
-          if (!updateDuplicates) {
-            skippedCount++;
-            continue;
-          }
-
-          // Update existing
-          await prisma.employee.update({
-            where: { id: existing.id },
-            data: {
-              prefix: rawPrefix || existing.prefix,
-              firstName: rawFirstName,
-              lastName: rawLastName,
-              position: rawPosition || existing.position,
-              siteId: targetSiteId,
-              gender,
-              nationality: rawNationality,
-              idCardNo: rawIdCard || existing.idCardNo,
-              phone: phone || existing.phone,
-              birthDate: birthDate || existing.birthDate,
-              startDate: startDate || existing.startDate,
-              salaryType,
-              baseSalary,
-              dailyRate,
-              insurance: rawInsurance || existing.insurance,
-              hospital: rawHospital || existing.hospital,
-              bankName: rawBankName || existing.bankName,
-              bankAccount: rawBankAccount || existing.bankAccount,
-              education: rawEducation || existing.education,
-              hometown: rawHometown || existing.hometown,
-            },
-          });
-          updatedCount++;
-        } else {
-          // Create new
-          await prisma.employee.create({
-            data: {
-              code: rawCode,
-              prefix: rawPrefix,
-              firstName: rawFirstName,
-              lastName: rawLastName,
-              position: rawPosition,
-              siteId: targetSiteId,
-              gender,
-              nationality: rawNationality,
-              idCardNo: rawIdCard,
-              phone,
-              birthDate,
-              startDate,
-              salaryType,
-              baseSalary,
-              dailyRate,
-              insurance: rawInsurance,
-              hospital: rawHospital,
-              bankName: rawBankName,
-              bankAccount: rawBankAccount,
-              education: rawEducation,
-              hometown: rawHometown,
-              isActive: true,
-            },
-          });
-          createdCount++;
-        }
-      } catch (err: any) {
-        errors.push({
-          row: rowNum,
-          code: rawCode,
-          name: `${rawFirstName} ${rawLastName}`,
-          reason: err.message || "เกิดข้อผิดพลาดในการบันทึก",
-        });
-      }
+      const genderText = (text(row[9]) || "ชาย").toLowerCase();
+      rows.push({
+        rowNumber,
+        code,
+        prefix: optionalText(row[1]),
+        firstName,
+        lastName,
+        nationality: text(row[4]) || "ไทย",
+        phone: normalizePhone(row[5]),
+        idCardNo: optionalText(row[6]),
+        birthDate: parseExcelDate(row[7]),
+        startDate: parseExcelDate(row[8]),
+        gender:
+          genderText.includes("หญิง") || genderText.includes("female") || genderText === "f"
+            ? "FEMALE"
+            : "MALE",
+        siteId: siteId!,
+        position: text(row[11]) || "พนักงานบริการทั่วไป",
+        salaryType: isDaily ? "DAILY" : "MONTHLY",
+        baseSalary: baseSalary!,
+        dailyRate: dailyRate!,
+        insurance: optionalText(row[15]),
+        hospital: optionalText(row[16]),
+        bankName: optionalText(row[17]),
+        bankAccount: optionalText(row[18]),
+        education: optionalText(row[19]),
+        hometown: optionalText(row[20]),
+      });
     }
+
+    if (errors.length) {
+      const summary = {
+        totalRows: rows.length + errors.length,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+        errorCount: errors.length,
+        errors: errors.slice(0, 100),
+      };
+      try {
+        const job = await prisma.importJob.upsert({
+          where: { fileHash_importType: { fileHash, importType: "EMPLOYEE" } },
+          update: {
+            fileName: file.name,
+            status: "FAILED",
+            uploadedById: session.sub,
+            totalRows: dataRows.length - blankRows,
+            validRows: rows.length,
+            invalidRows: errors.length,
+            errorRows: errors.length,
+            createdRows: 0,
+            updatedRows: 0,
+            skippedRows: 0,
+            report: { errors: errors.slice(0, 100) },
+            completedAt: new Date(),
+          },
+          create: {
+            fileName: file.name,
+            fileHash,
+            importType: "EMPLOYEE",
+            status: "FAILED",
+            uploadedById: session.sub,
+            totalRows: dataRows.length - blankRows,
+            validRows: rows.length,
+            invalidRows: errors.length,
+            errorRows: errors.length,
+            report: { errors: errors.slice(0, 100) },
+            completedAt: new Date(),
+          },
+        });
+        await AuditService.log({
+          userId: session.sub,
+          action: "IMPORT_REJECTED",
+          entity: "ImportJob",
+          entityId: job.id,
+          metadata: { importType: "EMPLOYEE", errorCount: errors.length },
+          req,
+        });
+      } catch {
+        // The import is already rejected; do not leak storage errors to the client.
+      }
+      return NextResponse.json(
+        {
+          success: false,
+          message: `ไม่นำเข้าข้อมูลเพราะพบข้อผิดพลาด ${errors.length} แถว กรุณาแก้ไขไฟล์แล้วอัปโหลดใหม่ (ยังไม่มีข้อมูลถูกบันทึก)`,
+          summary,
+        },
+        { status: 422 }
+      );
+    }
+
+    const existingEmployees = await prisma.employee.findMany({
+      where: { code: { in: rows.map((row) => row.code) } },
+      select: { id: true, code: true },
+    });
+    const existingByCode = new Map(
+      existingEmployees.map((employee) => [employee.code.toUpperCase(), employee.id])
+    );
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        let created = 0;
+        let updated = 0;
+        let skipped = 0;
+        for (const row of rows) {
+          const existingId = existingByCode.get(row.code.toUpperCase());
+          if (existingId) {
+            if (!updateDuplicates) {
+              skipped++;
+              continue;
+            }
+            await tx.employee.update({
+              where: { id: existingId },
+              data: {
+                prefix: row.prefix,
+                firstName: row.firstName,
+                lastName: row.lastName,
+                position: row.position,
+                siteId: row.siteId,
+                gender: row.gender,
+                nationality: row.nationality,
+                idCardNo: row.idCardNo,
+                phone: row.phone,
+                birthDate: row.birthDate,
+                startDate: row.startDate,
+                salaryType: row.salaryType,
+                baseSalary: row.baseSalary,
+                dailyRate: row.dailyRate,
+                insurance: row.insurance,
+                hospital: row.hospital,
+                bankName: row.bankName,
+                bankAccount: row.bankAccount,
+                education: row.education,
+                hometown: row.hometown,
+              },
+            });
+            updated++;
+          } else {
+            await tx.employee.create({
+              data: {
+                code: row.code,
+                prefix: row.prefix,
+                firstName: row.firstName,
+                lastName: row.lastName,
+                position: row.position,
+                siteId: row.siteId,
+                gender: row.gender,
+                nationality: row.nationality,
+                idCardNo: row.idCardNo,
+                phone: row.phone,
+                birthDate: row.birthDate,
+                startDate: row.startDate,
+                salaryType: row.salaryType,
+                baseSalary: row.baseSalary,
+                dailyRate: row.dailyRate,
+                insurance: row.insurance,
+                hospital: row.hospital,
+                bankName: row.bankName,
+                bankAccount: row.bankAccount,
+                education: row.education,
+                hometown: row.hometown,
+                isActive: true,
+              },
+            });
+            created++;
+          }
+        }
+
+        const summary = {
+          totalRows: dataRows.length - blankRows,
+          created,
+          updated,
+          skipped,
+          errorCount: 0,
+        };
+        const job = await tx.importJob.upsert({
+          where: { fileHash_importType: { fileHash, importType: "EMPLOYEE" } },
+          update: {
+            fileName: file.name,
+            status: "COMPLETED",
+            uploadedById: session.sub,
+            totalRows: summary.totalRows,
+            validRows: rows.length,
+            invalidRows: 0,
+            createdRows: created,
+            updatedRows: updated,
+            skippedRows: skipped,
+            errorRows: 0,
+            mapping: { version: 1, sheet: sheetName, employeeCodeColumn: 1, siteColumn: 11 },
+            report: summary,
+            completedAt: new Date(),
+          },
+          create: {
+            fileName: file.name,
+            fileHash,
+            importType: "EMPLOYEE",
+            status: "COMPLETED",
+            uploadedById: session.sub,
+            totalRows: summary.totalRows,
+            validRows: rows.length,
+            invalidRows: 0,
+            createdRows: created,
+            updatedRows: updated,
+            skippedRows: skipped,
+            errorRows: 0,
+            mapping: { version: 1, sheet: sheetName, employeeCodeColumn: 1, siteColumn: 11 },
+            report: summary,
+            completedAt: new Date(),
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: session.sub,
+            action: "IMPORT_COMPLETED",
+            entity: "ImportJob",
+            entityId: job.id,
+            metadata: JSON.stringify({ importType: "EMPLOYEE", ...summary }),
+          },
+        });
+        return summary;
+      },
+      { timeout: 60_000, maxWait: 10_000 }
+    );
 
     return NextResponse.json({
       success: true,
-      message: `นำเข้าข้อมูลเรียบร้อยแล้ว: เพิ่มใหม่ ${createdCount} คน, อัปเดต ${updatedCount} คน, ข้าม ${skippedCount} คน`,
-      summary: {
-        totalRows: dataRows.length,
-        created: createdCount,
-        updated: updatedCount,
-        skipped: skippedCount,
-        errorCount: errors.length,
-        errors: errors.slice(0, 50),
-      },
+      message: `นำเข้าข้อมูลเรียบร้อยแล้ว: เพิ่มใหม่ ${result.created} คน, อัปเดต ${result.updated} คน, ข้าม ${result.skipped} คน`,
+      summary: result,
     });
-  } catch (error: any) {
+  } catch (error) {
+    console.error("EMPLOYEE_IMPORT_FAILED", { name: error instanceof Error ? error.name : "Unknown" });
     return NextResponse.json(
-      { message: "เกิดข้อผิดพลาดในการประมวลผลไฟล์", error: error.message },
+      { message: "นำเข้าข้อมูลไม่สำเร็จ กรุณาตรวจสอบไฟล์และข้อมูลก่อนลองใหม่" },
       { status: 500 }
     );
   }

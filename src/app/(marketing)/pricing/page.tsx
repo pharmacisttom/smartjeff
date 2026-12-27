@@ -109,14 +109,14 @@ export default function PricingPage() {
 
               <div className="pt-6">
                 <Link
-                  href={`/signup?plan=${plan.code}`}
+                  href="/login"
                   className={`w-full py-3 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition ${
                     isBusiness
                       ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/40'
                       : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
                   }`}
                 >
-                  <span>เริ่มทดลองใช้ฟรี 14 วัน</span>
+                  <span>เข้าสู่ระบบสำหรับลูกค้าที่เปิดใช้งานแล้ว</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>

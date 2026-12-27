@@ -1,5 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { DlpService, type LogIntegrityReport } from "./dlp.service";
+import { Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+
+const GENESIS_AUDIT_HASH = "GENESIS_SMARTJEFF_AUDIT_LOG_2026";
+
+function isRetryableTransactionError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === "P2034" || code === "P2028";
+}
 
 export class AuditService {
   /**
@@ -29,68 +38,83 @@ export class AuditService {
     req?: Request;
   }) {
     const ipAddress = options.req ? this.getClientIp(options.req) : "127.0.0.1";
-    
+
     // 1. DLP Sanitization: Strip passwords, tokens, and mask Thai IDs / Bank accounts
     const sanitizedMetadata = options.metadata ? DlpService.sanitize(options.metadata) : {};
 
-    // 2. Fetch latest log for hash chaining
-    let previousHash = "GENESIS_SMARTJEFF_AUDIT_LOG_2026";
-    try {
-      const lastLog = await prisma.auditLog.findFirst({
-        orderBy: { createdAt: "desc" },
-        select: { id: true, metadata: true },
-      });
+    // 2. Append inside a serializable transaction. The signature is computed
+    // over the ID and timestamp that are actually persisted, so verification
+    // reconstructs the same payload. Deadlocks are retried by re-reading head.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await prisma.$transaction(
+          async (tx) => {
+            const lastLog = await tx.auditLog.findFirst({
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: { metadata: true },
+            });
 
-      if (lastLog?.metadata) {
-        try {
-          const parsed = JSON.parse(lastLog.metadata);
-          if (parsed._dlpSignature) {
-            previousHash = parsed._dlpSignature;
+            let previousHash = GENESIS_AUDIT_HASH;
+            if (lastLog?.metadata) {
+              try {
+                const parsed = JSON.parse(lastLog.metadata);
+                if (typeof parsed._dlpSignature === "string" && parsed._dlpSignature) {
+                  previousHash = parsed._dlpSignature;
+                }
+              } catch {
+                // An unsigned/corrupt legacy row will fail verification rather than be hidden.
+              }
+            }
+
+            const logId = `aud_${randomUUID()}`;
+            const now = new Date();
+            const unsignedMetadata = JSON.stringify(sanitizedMetadata);
+            const signature = DlpService.computeLogHash(
+              {
+                id: logId,
+                userId: options.userId || null,
+                action: options.action,
+                entity: options.entity,
+                entityId: options.entityId || null,
+                metadata: unsignedMetadata,
+                ipAddress,
+                createdAt: now,
+              },
+              previousHash
+            );
+            const payloadWithIntegrity = {
+              ...sanitizedMetadata,
+              _dlpSignature: signature,
+              _prevHash: previousHash,
+              _dlpProtected: true,
+              _signedAt: now.toISOString(),
+            };
+
+            return tx.auditLog.create({
+              data: {
+                id: logId,
+                createdAt: now,
+                userId: options.userId || null,
+                action: options.action,
+                entity: options.entity,
+                entityId: options.entityId || null,
+                metadata: JSON.stringify(payloadWithIntegrity),
+                ipAddress,
+              },
+            });
+          },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            timeout: 10_000,
+            maxWait: 5_000,
           }
-        } catch {
-          // fallback to default previousHash
-        }
+        );
+      } catch (error) {
+        if (isRetryableTransactionError(error) && attempt < 2) continue;
+        throw error;
       }
-    } catch {
-      // ignore db errors on genesis lookup
     }
-
-    const tempId = `aud-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    const now = new Date();
-
-    // 3. Compute cryptographic HMAC-SHA256 signature
-    const signature = DlpService.computeLogHash(
-      {
-        id: tempId,
-        userId: options.userId || null,
-        action: options.action,
-        entity: options.entity,
-        entityId: options.entityId || null,
-        metadata: JSON.stringify(sanitizedMetadata),
-        ipAddress,
-        createdAt: now,
-      },
-      previousHash
-    );
-
-    const payloadWithIntegrity = {
-      ...sanitizedMetadata,
-      _dlpSignature: signature,
-      _prevHash: previousHash,
-      _dlpProtected: true,
-      _signedAt: now.toISOString(),
-    };
-
-    return prisma.auditLog.create({
-      data: {
-        userId: options.userId || null,
-        action: options.action,
-        entity: options.entity,
-        entityId: options.entityId || null,
-        metadata: JSON.stringify(payloadWithIntegrity),
-        ipAddress,
-      },
-    });
+    throw new Error("AUDIT_APPEND_FAILED");
   }
 
   /**
@@ -124,10 +148,9 @@ export class AuditService {
   /**
    * Verify cryptographic integrity of all or recent audit logs (Anti-Tampering Verification)
    */
-  static async verifyIntegrity(limit = 100): Promise<LogIntegrityReport> {
+  static async verifyIntegrity(_legacyLimit?: number): Promise<LogIntegrityReport> {
     const rawLogs = await prisma.auditLog.findMany({
-      orderBy: { createdAt: "asc" },
-      take: limit,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
 
     const chainLogs = rawLogs.map((log) => ({

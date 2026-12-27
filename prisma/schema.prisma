@@ -284,8 +284,6 @@ model User {
   id                           String                    @id @default(cuid())
   email                        String                    @unique
   passwordHash                 String?
-  // Retain the deprecated nullable storage column; never expose it in Prisma Client.
-  deprecatedPassword           String?                   @map("password") @ignore
   role                         String                    @default("EMPLOYEE")
   permissions                  String?                   @db.Text
   assignedSiteCode             String?

@@ -1,122 +1,169 @@
-version: '3.8'
-
 services:
   # ------------------------------------------------------------
-  # MySQL 8 Database Service
+  # MySQL 8.4 (LTS) database
   # ------------------------------------------------------------
   mysql:
-    image: mysql:8.0
-    container_name: smartjeff-mysql
+    image: mysql:8.4
+    container_name: smartop-mysql
     restart: unless-stopped
     command:
-      - --default-authentication-plugin=mysql_native_password
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --max_connections=250
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-smartjeff}
-      MYSQL_USER: ${MYSQL_USER:-smartjeff}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD to a long random value}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smartop}
+      MYSQL_USER: ${MYSQL_USER:-smartop}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD to a long URL-safe random value}
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./scripts/mysql-init:/docker-entrypoint-initdb.d
     ports:
       - "127.0.0.1:3306:3306"
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 12
       start_period: 30s
     networks:
-      - smartjeff-net
+      - smartop-net
 
   # ------------------------------------------------------------
-  # Redis 7 In-Memory Cache & Session Store
+  # Configuration gate. Run through deploy.sh before building/starting.
   # ------------------------------------------------------------
-  redis:
-    image: redis:7-alpine
-    container_name: smartjeff-redis
-    restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
-    volumes:
-      - redis_data:/data
-    ports:
-      - "127.0.0.1:6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
+  envcheck:
+    build:
+      context: .
+      target: envcheck
+    profiles: ["tools"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-smartop}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartop}
     networks:
-      - smartjeff-net
+      - smartop-net
 
   # ------------------------------------------------------------
-  # SmartJeff Next.js Application Service
+  # One-shot database migration and schema gate
   # ------------------------------------------------------------
   migrate:
     build:
       context: .
       target: migrate
+    restart: "no"
     depends_on:
       mysql:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-smartjeff}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartjeff}
+      DATABASE_URL: mysql://${MYSQL_USER:-smartop}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartop}
     networks:
-      - smartjeff-net
+      - smartop-net
 
+  # ------------------------------------------------------------
+  # SmartOP Next.js standalone application
+  # ------------------------------------------------------------
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: smartjeff-app
+      args:
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+        NEXT_PUBLIC_LONGDO_MAP_KEY: ${NEXT_PUBLIC_LONGDO_MAP_KEY:-}
+    container_name: smartop-app
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    env_file:
+      - .env
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=mysql://${MYSQL_USER:-smartjeff}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartjeff}
-      - REDIS_URL=redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
-      - AUTH_SECRET=${AUTH_SECRET:?Set AUTH_SECRET to a unique secret of at least 32 characters}
-      - NEXTAUTH_URL=${APP_URL:-http://localhost}
-      - APP_URL=${APP_URL:-http://localhost}
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      DEMO_MODE: "false"
+      DEMO_SEED_ALLOWED: "false"
+      DEMO_SHOW_CREDENTIALS: "false"
+      DEMO_SHOW_PASSWORD_HINT: "false"
+      DATABASE_URL: mysql://${MYSQL_USER:-smartop}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartop}
+      UPLOAD_DIR: /app/public/uploads/attendance
+      BACKUP_STATUS_DIR: /app/backup-status
+    volumes:
+      - smartop_uploads:/app/public/uploads
+      - ${BACKUP_STATUS_DIR:-./backups}:/app/backup-status:ro
     expose:
       - "3000"
     networks:
-      - smartjeff-net
+      - smartop-net
 
   # ------------------------------------------------------------
-  # Nginx Reverse Proxy & SSL Termination
+  # First-admin bootstrap and other one-shot tools (interactive)
+  # Usage: docker compose -f docker-compose.prod.yml --profile tools run --rm admin
+  # ------------------------------------------------------------
+  admin:
+    build:
+      context: .
+      target: admin
+    profiles: ["tools"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-smartop}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE:-smartop}
+    stdin_open: true
+    tty: true
+    networks:
+      - smartop-net
+
+  # ------------------------------------------------------------
+  # Nginx TLS reverse proxy. The domain and certificate path are injected
+  # into nginx/templates/smartop.conf.template at container start.
   # ------------------------------------------------------------
   nginx:
-    image: nginx:alpine
-    container_name: smartjeff-nginx
+    image: nginx:1.27-alpine
+    container_name: smartop-nginx
     restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates/smartop.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    command: ["/bin/sh", "-c", "while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g 'daemon off;'"]
     ports:
       - "80:80"
       - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-      - ./certbot/www:/var/www/certbot:ro
-    depends_on:
-      - app
     networks:
-      - smartjeff-net
+      - smartop-net
+
+  # ------------------------------------------------------------
+  # Let's Encrypt renewal loop (webroot challenge served by nginx).
+  # Initial certificate issuance is done once by scripts/bootstrap-tls.sh.
+  # ------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    networks:
+      - smartop-net
 
 networks:
-  smartjeff-net:
+  smartop-net:
     driver: bridge
 
 volumes:
   mysql_data:
-  redis_data:
+  smartop_uploads:

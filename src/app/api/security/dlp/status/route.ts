@@ -29,9 +29,10 @@ export async function GET(req: NextRequest) {
     }).length;
 
     // 3. Verify cryptographic integrity
-    const integrityReport = await AuditService.verifyIntegrity(50).catch(() => ({
-      isValid: true,
+    const integrityReport = await AuditService.verifyIntegrity().catch(() => ({
+      isValid: false,
       totalLogsChecked: 0,
+      reason: "VERIFICATION_UNAVAILABLE",
       checkedAt: new Date().toISOString(),
     }));
 
@@ -43,7 +44,11 @@ export async function GET(req: NextRequest) {
         totalAuditLogs: totalLogs,
         recentInspected: recentLogs.length,
         dlpProtectedRecent: dlpProtectedCount,
-        integrityStatus: integrityReport.isValid ? "VERIFIED_SECURE" : "INTEGRITY_BREACH",
+        integrityStatus: integrityReport.reason === "VERIFICATION_UNAVAILABLE"
+          ? "VERIFICATION_UNAVAILABLE"
+          : integrityReport.isValid
+            ? "VERIFIED_SECURE"
+            : "INTEGRITY_BREACH",
         integrityReport,
       },
       policies: [
@@ -53,11 +58,8 @@ export async function GET(req: NextRequest) {
         { id: "POL-004", name: "Audit Log Anti-Tampering Chain", target: "HMAC-SHA256 Hash Chaining", action: "SIGN", pattern: "64-char Hex Digest", status: "ENFORCED" },
         { id: "POL-005", name: "Forensic Watermarking", target: "Bulk Exports (>50 records)", action: "WATERMARK", pattern: "CONFIDENTIAL | TRACE-ID", status: "ENFORCED" },
       ],
-      recentIncidents: [
-        { id: "DLP-INC-01", type: "THAI_ID_MASKED", severity: "LOW", source: "EmployeeProfileUpdate", timestamp: new Date(Date.now() - 15 * 60000).toISOString(), status: "PREVENTED" },
-        { id: "DLP-INC-02", type: "CREDENTIAL_REDACTED", severity: "HIGH", source: "AdminRoleAuthSession", timestamp: new Date(Date.now() - 45 * 60000).toISOString(), status: "PREVENTED" },
-        { id: "DLP-INC-03", type: "BANK_ACCOUNT_MASKED", severity: "LOW", source: "PayrollSlipGeneration", timestamp: new Date(Date.now() - 120 * 60000).toISOString(), status: "PREVENTED" },
-      ],
+      // No incident id is returned until incidents are backed by persisted audit events.
+      recentIncidents: [],
     });
   } catch (error: any) {
     return NextResponse.json(

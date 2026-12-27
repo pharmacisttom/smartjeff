@@ -88,7 +88,7 @@ interface SecurityData {
 export default function AdminDashboardPage() {
   const [data, setData] = useState<ExecutiveOperationsResponse | null>(null);
   const [security, setSecurity] = useState<SecurityData | null>(null);
-  const [tenantName, setTenantName] = useState<string>("J2K Housekeeping Services");
+  const [tenantName, setTenantName] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
@@ -196,20 +196,20 @@ export default function AdminDashboardPage() {
   }
 
   const kpis = data?.kpis || {
-    totalSites: 20,
-    activeOperatingSites: 19,
-    totalEmployees: 152,
-    totalTarget: 150,
-    totalPresent: 147,
-    totalLate: 2,
+    totalSites: 0,
+    activeOperatingSites: 0,
+    totalEmployees: 0,
+    totalTarget: 0,
+    totalPresent: 0,
+    totalLate: 0,
     totalOutside: 0,
-    totalRelief: 3,
-    totalLeaves: 2,
-    totalAbsent: 1,
-    attendanceRate: 98,
-    geofenceComplianceRate: 99.4,
-    totalLaborCost: 59800,
-    estimatedOtCost: 7176,
+    totalRelief: 0,
+    totalLeaves: 0,
+    totalAbsent: 0,
+    attendanceRate: 0,
+    geofenceComplianceRate: 0,
+    totalLaborCost: 0,
+    estimatedOtCost: 0,
   };
 
   const activeSos = sosIncidents.filter((s) => s.status === "OPEN" || s.status === "IN_PROGRESS" || s.status === "ACKNOWLEDGED");
@@ -303,7 +303,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white">
-              {tenantName}
+              {tenantName || "SmartOP"}
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
               ระบบศูนย์บัญชาการและรายงานภาพรวมผู้บริหาร: ติดตามจุดปฏิบัติงานภาคสนาม {kpis.totalSites} ไซต์

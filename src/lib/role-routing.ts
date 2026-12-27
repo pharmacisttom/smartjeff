@@ -1,9 +1,9 @@
 export const ROLE_DEFAULT_ROUTES: Record<string, string> = {
   EMPLOYEE: "/check-in",
-  SUPERVISOR: "/operations",
-  SITE_SUPERVISOR: "/operations",
-  SITE_MANAGER: "/operations",
-  OPERATIONS: "/operations",
+  SUPERVISOR: "/admin/attendance",
+  SITE_SUPERVISOR: "/admin/attendance",
+  SITE_MANAGER: "/admin/attendance",
+  OPERATIONS: "/admin/attendance",
   EXECUTIVE: "/admin/dashboard",
   ADMIN: "/admin/dashboard",
   SUPERADMIN: "/admin/dashboard",

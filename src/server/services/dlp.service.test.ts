@@ -1,7 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import { DlpService, type LogChainEntry } from "./dlp.service";
 
 describe("SMARTJEFF — Data Loss Prevention (DLP) & Anti-Tampering Engine Tests", () => {
+  beforeAll(() => {
+    vi.stubEnv("DLP_HMAC_SECRET", "unit-test-dlp-audit-secret-that-is-long-enough");
+    vi.stubEnv("AUTH_SECRET", "");
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
   describe("1. Thai PII & Citizen ID Masking", () => {
     it("should mask 13-digit Thai National Citizen ID in standard dashed format", () => {
       const raw = "พนักงานเลขบัตร 1-5099-00123-45-6 ปฏิบัติงานประจำไซต์";
@@ -80,6 +89,24 @@ describe("SMARTJEFF — Data Loss Prevention (DLP) & Anti-Tampering Engine Tests
   });
 
   describe("3. Cryptographic Audit Log Anti-Tampering Chain", () => {
+    it("should fail closed when no audit signing key is configured", () => {
+      vi.stubEnv("DLP_HMAC_SECRET", "");
+      vi.stubEnv("AUTH_SECRET", "");
+      const log: LogChainEntry = {
+        id: "log-unconfigured",
+        action: "TEST",
+        entity: "AuditLog",
+        createdAt: new Date("2026-09-24T08:00:00Z"),
+      };
+      try {
+        expect(() => DlpService.computeLogHash(log)).toThrow(
+          "DLP_HMAC_SECRET (or AUTH_SECRET) must be configured"
+        );
+      } finally {
+        vi.stubEnv("DLP_HMAC_SECRET", "unit-test-dlp-audit-secret-that-is-long-enough");
+      }
+    });
+
     const createSampleChain = (): (LogChainEntry & { signatureHash: string })[] => {
       const log1: LogChainEntry = {
         id: "log-001",
@@ -149,6 +176,39 @@ describe("SMARTJEFF — Data Loss Prevention (DLP) & Anti-Tampering Engine Tests
       const report = DlpService.verifyLogChain(brokenChain);
       expect(report.isValid).toBe(false);
       expect(report.tamperedLogId).toBe("log-003"); // Link from log-001 to log-003 breaks
+    });
+
+    it("should reject a log whose signature was removed", () => {
+      const chain = createSampleChain().map(({ signatureHash: _signatureHash, ...entry }) => entry);
+      const report = DlpService.verifyLogChain(chain);
+
+      expect(report.isValid).toBe(false);
+      expect(report.reason).toContain("Missing Audit Signature");
+    });
+
+    it("should verify stored metadata wrapped with the integrity envelope", () => {
+      const log: LogChainEntry = {
+        id: "log-wrapped",
+        userId: "user-1",
+        action: "TEST",
+        entity: "AuditLog",
+        createdAt: new Date("2026-09-24T08:00:00Z"),
+      };
+      const unsigned = JSON.stringify({ note: "safe" });
+      const signature = DlpService.computeLogHash(
+        { ...log, metadata: unsigned },
+        "GENESIS_SMARTJEFF_AUDIT_LOG_2026"
+      );
+      const stored = JSON.stringify({
+        note: "safe",
+        _dlpSignature: signature,
+        _prevHash: "GENESIS_SMARTJEFF_AUDIT_LOG_2026",
+        _dlpProtected: true,
+        _signedAt: new Date(log.createdAt).toISOString(),
+      });
+      expect(
+        DlpService.verifyLogChain([{ ...log, metadata: stored }]).isValid
+      ).toBe(true);
     });
   });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Settings, Shield, Bell, CreditCard, Key, Home, ArrowLeft } from "lucide-react";
+import { Settings, Shield, Bell, Home } from "lucide-react";
 
 const SETTINGS_LINKS = [
   {
@@ -15,18 +15,6 @@ const SETTINGS_LINKS = [
     description: "ตั้งค่า LINE Notify, Email และการแจ้งเตือนฉุกเฉิน",
     href: "/settings/notifications",
     icon: Bell,
-  },
-  {
-    title: "การชำระเงินและแพ็กเกจ (Billing & License)",
-    description: "ตรวจสอบอายุสัญญา การต่ออายุไลเซนส์ และใบเสร็จรับเงิน",
-    href: "/settings/billing",
-    icon: CreditCard,
-  },
-  {
-    title: "ระบบลงชื่อเข้าใช้ SSO (Single Sign-On)",
-    description: "เชื่อมต่อ Azure AD, Google Workspace หรือ SAML 2.0",
-    href: "/settings/sso",
-    icon: Key,
   },
 ];
 

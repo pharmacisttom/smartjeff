@@ -57,7 +57,12 @@ export default function SecurityDlpPage() {
       const data = await res.json();
       setIntegrityStatus(data.stats?.integrityReport || null);
     } catch {
-      // fallback
+      setIntegrityStatus({
+        isValid: false,
+        totalLogsChecked: 0,
+        reason: "VERIFICATION_UNAVAILABLE",
+        checkedAt: new Date().toISOString(),
+      });
     } finally {
       setLoading(false);
     }
@@ -68,6 +73,7 @@ export default function SecurityDlpPage() {
     try {
       const res = await fetch("/api/security/dlp/verify", { method: "POST" });
       const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "VERIFICATION_FAILED");
       setIntegrityStatus(data.report);
     } catch (e: any) {
       alert("การตรวจสอบล้มเหลว: " + e.message);
@@ -111,8 +117,8 @@ export default function SecurityDlpPage() {
             <span className="text-xs font-semibold uppercase">DLP Inspection Engine</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <p className="text-2xl font-bold text-emerald-400 mt-2">100% ENFORCED</p>
-          <p className="text-xs text-slate-400 mt-1">กรองข้อมูลอ่อนไหวก่อนลง Log ทุกช่องทาง</p>
+          <p className="text-2xl font-bold text-emerald-400 mt-2">Redaction Active</p>
+          <p className="text-xs text-slate-400 mt-1">ปกปิดข้อมูลอ่อนไหวใน AuditService และ Functional Test ที่เรียกใช้ DLP</p>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-sm">
@@ -121,10 +127,16 @@ export default function SecurityDlpPage() {
             <Lock className="w-4 h-4 text-blue-400" />
           </div>
           <p className="text-2xl font-bold text-white mt-2">
-            {integrityStatus?.isValid !== false ? "VERIFIED INTACT" : "TAMPER ALERT"}
+            {integrityStatus === null
+              ? "NOT CHECKED"
+              : integrityStatus.isValid
+                ? "VERIFIED INTACT"
+                : integrityStatus.reason === "VERIFICATION_UNAVAILABLE"
+                  ? "UNAVAILABLE"
+                  : "TAMPER ALERT"}
           </p>
-          <p className="text-xs text-emerald-400 mt-1">
-            ✓ ลายเซ็นดิจิทัลต่อเนื่อง (Blockchain-style Chain)
+          <p className="text-xs text-slate-400 mt-1">
+            ตรวจลายเซ็น HMAC ต่อเนื่องตามลำดับเวลาในฐานข้อมูล
           </p>
         </div>
 
@@ -142,8 +154,8 @@ export default function SecurityDlpPage() {
             <span className="text-xs font-semibold uppercase">Data Exfiltration Defense</span>
             <FileSpreadsheet className="w-4 h-4 text-amber-400" />
           </div>
-          <p className="text-2xl font-bold text-amber-400 mt-2">Watermarked</p>
-          <p className="text-xs text-slate-400 mt-1">ฝังลายน้ำนิติวิทยาศาสตร์ในไฟล์ Export ทุกชุด</p>
+          <p className="text-2xl font-bold text-amber-400 mt-2">Utility Available</p>
+          <p className="text-xs text-slate-400 mt-1">มีฟังก์ชันสร้างลายน้ำสำหรับงานส่งออก ยังไม่ครอบคลุมทุกเส้นทาง</p>
         </div>
       </div>
 
@@ -156,7 +168,7 @@ export default function SecurityDlpPage() {
                 การตรวจสอบความสมบูรณ์ของล็อก (Cryptographic Audit Log Verification)
               </h2>
               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                WORM COMPLIANT
+                HMAC CHAIN
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
@@ -189,8 +201,10 @@ export default function SecurityDlpPage() {
             <div className="space-y-1">
               <p className="font-bold">
                 {integrityStatus.isValid
-                  ? "✓ ล็อกประวัติทั้งหมดมีความสมบูรณ์ 100% ไม่พบการดัดแปลงหรือแทรกแซงข้อมูล (Integrity Intact)"
-                  : "⚠ ตรวจพบความผิดปกติในลายเซ็นแฮชของล็อกประวัติ (Integrity Violation Detected)"}
+                  ? "✓ ลายเซ็นของทุกล็อกที่ตรวจตรงกับข้อมูลที่บันทึก (Integrity Intact)"
+                  : integrityStatus.reason === "VERIFICATION_UNAVAILABLE"
+                    ? "ตรวจสอบความสมบูรณ์ไม่ได้ในขณะนี้ (Verification Unavailable)"
+                    : "⚠ ตรวจพบความผิดปกติในลายเซ็นแฮชของล็อกประวัติ (Integrity Violation Detected)"}
               </p>
               <p className="text-[11px] text-slate-400">
                 ตรวจสอบล่าสุด: {new Date(integrityStatus.checkedAt).toLocaleString("th-TH")} | ตรวจสอบไปแล้ว{" "}

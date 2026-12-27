@@ -48,12 +48,12 @@ export function ExecutiveCharts({ kpis, topSites, hourlyDistribution }: Executiv
   const [activeTab, setActiveTab] = useState<"all" | "workforce" | "hourly">("all");
 
   // Donut chart calculations
-  const totalCount = kpis.totalTarget || 150;
+  const totalCount = kpis.totalTarget;
   const onTimeCount = Math.max(0, kpis.totalPresent - kpis.totalLate);
-  const lateCount = kpis.totalLate || 2;
-  const reliefCount = kpis.totalRelief || 3;
-  const leaveCount = kpis.totalLeaves || 2;
-  const absentCount = kpis.totalAbsent || 1;
+  const lateCount = kpis.totalLate;
+  const reliefCount = kpis.totalRelief;
+  const leaveCount = kpis.totalLeaves;
+  const absentCount = kpis.totalAbsent;
 
   const slices = [
     { id: "ontime", label: "เข้างานตรงเวลา", count: onTimeCount, color: "#10b981", textColor: "text-emerald-500" },
@@ -100,7 +100,7 @@ export function ExecutiveCharts({ kpis, topSites, hourlyDistribution }: Executiv
   });
 
   // Hourly Flow Area Chart calculations
-  const maxHourly = Math.max(...hourlyDistribution.map((h) => Math.max(h.checkIns, h.checkOuts)), 10);
+  const maxHourly = Math.max(...hourlyDistribution.map((h) => Math.max(h.checkIns, h.checkOuts)), 1);
   const chartHeight = 140;
   const chartWidth = 500;
   const stepX = chartWidth / (hourlyDistribution.length - 1);
@@ -390,7 +390,7 @@ export function ExecutiveCharts({ kpis, topSites, hourlyDistribution }: Executiv
                 <div className="text-2xl font-black text-indigo-600 mt-1">
                   ฿{kpis.estimatedOtCost.toLocaleString("th-TH", { minimumFractionDigits: 0 })}
                 </div>
-                <p className="text-[10px] text-indigo-600/80 mt-0.5">ประเมินล่วงเวลาประมาณ 12% ของกะปกติ</p>
+                <p className="text-[10px] text-indigo-600/80 mt-0.5">ประเมินจากชั่วโมง OT ในตารางกะและอัตราค่าจ้าง (ยังไม่ใช่ยอดจ่ายจริง)</p>
               </div>
             </div>
 

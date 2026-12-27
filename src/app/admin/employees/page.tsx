@@ -332,7 +332,7 @@ export default function AdminEmployeesPage() {
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importFile) {
-      showError("กรุณาเลือกไฟล์ Excel (.xlsx หรือ .xls)");
+      showError("กรุณาเลือกไฟล์ Excel (.xlsx)");
       return;
     }
 
@@ -1286,7 +1286,7 @@ export default function AdminEmployeesPage() {
                     นำเข้ารายชื่อพนักงานจาก Excel
                   </h3>
                   <p className="text-xs text-content-muted">
-                    รองรับไฟล์นามสกุล .xlsx และ .xls ตามรูปแบบมาตรฐานของระบบ
+                    รองรับไฟล์ .xlsx เท่านั้น หากพบข้อมูลผิด ระบบจะไม่บันทึกทั้งไฟล์
                   </p>
                 </div>
               </div>
@@ -1328,7 +1328,7 @@ export default function AdminEmployeesPage() {
                 <div className="border-2 border-dashed border-surface-border hover:border-brand-500 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-surface-subtle/30 relative">
                   <input
                     type="file"
-                    accept=".xlsx, .xls"
+                    accept=".xlsx"
                     required
                     onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
@@ -1357,7 +1357,7 @@ export default function AdminEmployeesPage() {
                           คลิกหรือลากไฟล์ Excel มาวางที่นี่
                         </p>
                         <p className="text-[11px] text-content-muted">
-                          รองรับไฟล์ .xlsx หรือ .xls (ขนาดไม่เกิน 15 MB)
+                          รองรับไฟล์ .xlsx (ขนาดไม่เกิน 10 MB) ต้องระบุไซต์งานและอัตราค่าจ้างให้ครบ
                         </p>
                       </div>
                     )}

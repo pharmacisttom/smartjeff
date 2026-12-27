@@ -44,6 +44,16 @@ jobs:
       - run: npm ci
       - run: npx prisma validate
       - run: npx prisma generate
+      - name: Validate deployment scripts and production environment contract
+        env:
+          NODE_ENV: production
+          DLP_HMAC_SECRET: synthetic-ci-dlp-secret-not-for-deployment-2026
+          ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_URL: https://ci.smartop.invalid
+          NEXTAUTH_URL: https://ci.smartop.invalid
+        run: |
+          bash -n scripts/deploy.sh scripts/bootstrap-tls.sh scripts/backup-db.sh scripts/restore-backup.sh
+          node --import tsx scripts/check-production-env.ts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

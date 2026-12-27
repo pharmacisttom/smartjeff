@@ -28,6 +28,7 @@ async function actor(req: NextRequest) {
 const userSelect = { id: true, email: true, displayName: true, isActive: true, isLocked: true, mfaEnabled: true, passwordHash: true, activationPinHash: true, activationPinExpiresAt: true, lastLoginAt: true, employee: { select: { preferredLanguage: true, site: { select: { name: true } } } }, roleAssignments: { where: { status: "ACTIVE" }, select: { role: { select: { code: true } } } } } as const;
 
 export async function GET(req: NextRequest) {
+  if (!isDemoEnvironment()) return NextResponse.json({ message: "Not found" }, { status: 404 });
   const session = await actor(req);
   if (!session) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
   const [accounts, users] = await Promise.all([
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isDemoEnvironment()) return NextResponse.json({ message: "Not found" }, { status: 404 });
   const session = await actor(req);
   if (!session) return NextResponse.json({ message: "Forbidden" }, { status: 403 });
   const parsed = actionSchema.safeParse(await req.json());

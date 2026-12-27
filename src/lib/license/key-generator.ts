@@ -5,11 +5,19 @@ const CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 export interface GenerateLicenseOptions {
   planCode: string; // "TRIAL", "STR", "PRO", "ENT", "PERP"
   year: number;
-  secret?: string; // fallback to process.env.LICENSE_SECRET or default
+  secret?: string; // falls back to process.env.LICENSE_SECRET; never a source literal
+}
+
+function licenseSecret(override?: string): string {
+  const secret = override || process.env.LICENSE_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("LICENSE_SECRET must be configured with at least 32 characters");
+  }
+  return secret;
 }
 
 export function generateLicenseKey(opts: GenerateLicenseOptions): string {
-  const secret = opts.secret || process.env.LICENSE_SECRET || "SMARTO-DEFAULT-SECRET-2026";
+  const secret = licenseSecret(opts.secret);
   const planPart = opts.planCode.toUpperCase().padEnd(4, "X").slice(0, 4);
   const yearPart = opts.year.toString();
   const randomPart = generateRandom(12);
@@ -38,22 +46,23 @@ function computeChecksum(payload: string, secret: string): string {
 }
 
 export function validateLicenseKeyFormat(key: string): boolean {
-  // Format: SMTO-XXXX-YYYY-XXXXXXXXXXXX-XXXX or custom valid format like SMARTO-LIC-...
+  // Format only; authenticity is checked by verifyLicenseKeyChecksum.
   const regex = /^SMTO-[A-Z0-9]{4}-\d{4}-[A-Z0-9]{12}-[A-Z0-9]{4}$/;
-  if (regex.test(key)) return true;
-  return key.startsWith("SMARTO-") || key.includes("2026") || key.includes("2027");
+  return regex.test(key);
 }
 
 export function verifyLicenseKeyChecksum(key: string, secret?: string): boolean {
-  const activeSecret = secret || process.env.LICENSE_SECRET || "SMARTO-DEFAULT-SECRET-2026";
+  let activeSecret: string;
+  try {
+    activeSecret = licenseSecret(secret);
+  } catch {
+    return false;
+  }
   const parts = key.split("-");
   if (parts.length !== 5) return false;
   const [, plan, year, random, checksum] = parts;
   const expected = computeChecksum(`${plan}${year}${random}`, activeSecret);
-  
-  try {
-    return crypto.timingSafeEqual(Buffer.from(checksum), Buffer.from(expected));
-  } catch (e) {
-    return checksum === expected;
-  }
+  const actual = Buffer.from(checksum);
+  const wanted = Buffer.from(expected);
+  return actual.length === wanted.length && crypto.timingSafeEqual(actual, wanted);
 }

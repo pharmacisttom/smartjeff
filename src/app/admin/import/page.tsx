@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, ShieldCheck, Upload } from "lucide-react";
 
 const importTypes = ["EMPLOYEE", "USER", "CLIENT", "SITE", "SHIFT", "ATTENDANCE", "PAYROLL_POLICY", "PAYROLL", "PAYSLIP", "EMPLOYEE_DEPLOYMENT"];
-const workflow = ["Upload", "Analyze", "Preview", "Map Columns", "Validate", "Dry Run", "Confirm", "Import", "Import Report"];
+const workflow = ["Upload", "Analyze", "Workbook Preview"];
 
 type Analysis = { sheets: Array<{ name: string; range: string | null; rowCount: number; columnCount: number; formulaCells: number; candidateHeaderRows: Array<{ row: number; nonEmptyCells: number }> }> };
 
@@ -35,11 +35,11 @@ export default function ExcelImportCenterPage() {
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <header>
         <h1 className="text-2xl font-black text-slate-900 dark:text-white">Excel Import Center</h1>
-        <p className="mt-1 text-sm text-slate-500">Analyze and validate customer workbooks before any database write.</p>
+        <p className="mt-1 text-sm text-slate-500">ตรวจโครงสร้างไฟล์ .xlsx โดยไม่อ่านแถวข้อมูลออกมาแสดงและไม่เขียนข้อมูลธุรกิจลงฐานข้อมูล</p>
       </header>
 
       <section className="overflow-x-auto rounded-2xl border bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-        <ol className="flex min-w-[900px] items-center gap-2">
+        <ol className="flex items-center gap-2">
           {workflow.map((step, index) => <li key={step} className={`flex-1 rounded-xl px-3 py-2 text-center text-xs font-bold ${index <= activeStep ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}>{index + 1}. {step}</li>)}
         </ol>
       </section>
@@ -57,7 +57,7 @@ export default function ExcelImportCenterPage() {
       </section>
 
       <aside className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-        <ShieldCheck className="h-5 w-5 shrink-0" /><p>Upload never triggers an import. Raw rows are not returned to this page or written to audit metadata. Continue to mapping, validation and dry run before confirmation.</p>
+        <ShieldCheck className="h-5 w-5 shrink-0" /><p>หน้านี้วิเคราะห์โครงสร้าง workbook เท่านั้น ยังไม่มีขั้นตอน mapping, dry run หรือยืนยันนำเข้าจากหน้านี้ สำหรับนำเข้าพนักงานที่ตรวจสอบแล้ว ให้ใช้แบบฟอร์มนำเข้าในหน้าทะเบียนพนักงาน</p>
       </aside>
       {error && <div className="flex gap-2 rounded-2xl border border-red-300 bg-red-50 p-4 text-red-800"><AlertTriangle className="h-5 w-5" />{error}</div>}
 
@@ -74,7 +74,7 @@ export default function ExcelImportCenterPage() {
             <span className="flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-4 w-4" />Analyzed</span>
           </article>)}</div>
         </div>
-        <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">Select the authoritative sheet and header row during column mapping. Import remains disabled until server-side validation and dry run report zero critical errors.</div>
+        <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">รายงานนี้อ่านโครงสร้างชีต จำนวนแถว/คอลัมน์ และสูตรเท่านั้น ไม่ได้ยืนยันความถูกต้องของข้อมูลหรือบันทึกการนำเข้า</div>
       </section>}
     </main>
   );

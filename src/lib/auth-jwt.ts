@@ -60,10 +60,14 @@ export function clearAuthCookie(response: NextResponse): NextResponse {
   return response;
 }
 
-export async function getSessionFromRequest(req: NextRequest): Promise<SessionPayload | null> {
-  const token = req.cookies.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  const session = verifyToken(token);
+/**
+ * Revalidate a verified JWT against the live session and user state. Used by
+ * both route handlers and server layouts so a revoked/expired session cannot
+ * keep rendering privileged pages after its cookie was issued.
+ */
+export async function validateStoredSession(
+  session: SessionPayload | null
+): Promise<SessionPayload | null> {
   if (!session?.sessionId) return null;
   try {
     const stored = await prisma.userSession.findUnique({ where: { sessionId: session.sessionId }, include: { user: true } });
@@ -75,6 +79,12 @@ export async function getSessionFromRequest(req: NextRequest): Promise<SessionPa
         user.role !== session.role || user.mfaEnabled && stored.authStrength !== "MFA") return null;
     return session;
   } catch { return null; }
+}
+
+export async function getSessionFromRequest(req: NextRequest): Promise<SessionPayload | null> {
+  const token = req.cookies.get(COOKIE_NAME)?.value;
+  if (!token) return null;
+  return validateStoredSession(verifyToken(token));
 }
 
 export async function requireSession(

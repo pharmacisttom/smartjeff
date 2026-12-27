@@ -8,15 +8,15 @@ export async function POST(req: NextRequest) {
   const auth = await requireRole(req, ["ADMIN", "SUPERADMIN"]);
   if ("error" in auth) return auth.error;
   try {
-    const report = await AuditService.verifyIntegrity(100);
+    const report = await AuditService.verifyIntegrity();
 
     return NextResponse.json({
       success: true,
       report,
     });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: "VERIFICATION_FAILED" },
       { status: 500 }
     );
   }

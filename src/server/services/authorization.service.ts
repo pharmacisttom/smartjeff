@@ -222,7 +222,7 @@ export class AuthorizationService {
         startAt: null,
         endAt: null,
       });
-    } else if (effectiveRole === "SUPERVISOR") {
+    } else if (["SUPERVISOR", "SITE_SUPERVISOR", "SITE_MANAGER"].includes(effectiveRole)) {
       ["operations", "attendance", "attendance.read", "attendance.write"].forEach((p) => permissions.add(p));
       rolesMap.set("SITE_SUPERVISOR", {
         id: "SITE_SUPERVISOR",
@@ -235,6 +235,23 @@ export class AuthorizationService {
         roleCode: "SITE_SUPERVISOR",
         scopeType: "SITE",
         scopeId: user.employee?.siteId || null,
+        permissions: Array.from(permissions),
+        startAt: null,
+        endAt: null,
+      });
+    } else if (effectiveRole === "OPERATIONS") {
+      ["dashboard.read", "operations", "attendance.read", "attendance.review", "employee.read"].forEach((p) => permissions.add(p));
+      rolesMap.set("OPERATIONS", {
+        id: "OPERATIONS",
+        code: "OPERATIONS",
+        nameTh: "เจ้าหน้าที่ปฏิบัติการ",
+        level: 4,
+        departmentType: "OPERATIONS",
+      });
+      assignments.push({
+        roleCode: "OPERATIONS",
+        scopeType: "GLOBAL",
+        scopeId: null,
         permissions: Array.from(permissions),
         startAt: null,
         endAt: null,

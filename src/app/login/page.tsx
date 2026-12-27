@@ -6,6 +6,7 @@ import { showSuccess, showError, showLoading, closeSwal } from "@/lib/swal";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { DEMO_ACCOUNTS } from "@/config/demo-accounts";
+import TurnstileWidget from "@/components/auth/TurnstileWidget";
 
 export default function LoginPage() {
   const { t, locale } = useLanguage();
@@ -13,8 +14,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [activationPin, setActivationPin] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [humanToken, setHumanToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,6 +26,13 @@ export default function LoginPage() {
       showError(
         locale === "my" ? "အချက်အလက်မပြည့်စုံပါ" : locale === "km" ? "ព័ត៌មានមិនគ្រប់គ្រាន់" : "ข้อมูลไม่ครบถ้วน",
         locale === "my" ? "ကျေးဇူးပြု၍ ဝန်ထမ်းကုဒ်နှင့် စကားဝှက်ကို ဖြည့်သွင်းပါ" : locale === "km" ? "សូមបញ្ចូលលេខကូဒ និងពាក្យសម្ងាត់" : "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"
+      );
+      return;
+    }
+    if (turnstileSiteKey && !humanToken) {
+      showError(
+        locale === "my" ? "ကျေးဇူးပြု၍ လူသားဟုတ်ကြောင်း အတည်ပြုပါ" : locale === "km" ? "សូមបញ្ជាក់ថាអ្នកមិនមែនជាមនុស្សយន្ត" : "กรุณายืนยันว่าไม่ใช่บอทก่อนเข้าสู่ระบบ",
+        locale === "my" ? "အောက်ပါ အတည်ပြုချက်ကို ပြီးမြောက်အောင် လုပ်ဆောင်ပါ" : locale === "km" ? "សូមបំពេញការផ្ទៀងផ្ទាត់ខាងក្រោម" : "ทำเครื่องหมายในช่อง Cloudflare Turnstile แล้วลองใหม่อีกครั้ง"
       );
       return;
     }
@@ -39,6 +50,7 @@ export default function LoginPage() {
           password,
           activationPin: activationPin || undefined,
           mfaCode: mfaCode || undefined,
+          humanToken: humanToken || undefined,
         }),
       });
 
@@ -74,6 +86,10 @@ export default function LoginPage() {
       showError(t("common.confirm"), "Cannot connect to server");
     } finally {
       setLoading(false);
+      if (turnstileSiteKey) {
+        setHumanToken("");
+        setTurnstileResetKey((key) => key + 1);
+      }
     }
   };
 
@@ -182,6 +198,13 @@ export default function LoginPage() {
               <label htmlFor="mfa-code" className="block text-xs font-bold text-slate-300 mb-1.5">MFA / Recovery code (ถ้าเปิดใช้งาน)</label>
               <input id="mfa-code" type="text" autoComplete="one-time-code" value={mfaCode} onChange={e => setMfaCode(e.target.value)} placeholder="รหัสจาก Authenticator หรือ Recovery code" className="w-full px-4 py-3 rounded-2xl border border-white/15 bg-white/5 text-white text-sm" />
             </div>
+            {turnstileSiteKey && (
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                resetKey={turnstileResetKey}
+                onToken={setHumanToken}
+              />
+            )}
             {/* Hint for Employees */}
             <div className="p-3 rounded-2xl border border-brand-500/20 bg-brand-500/10 text-brand-200 text-xs leading-relaxed">
               <p className="font-bold">💡 เข้าสู่ระบบด้วยอีเมลหรือรหัสพนักงานและรหัสผ่านตามปกติ</p>

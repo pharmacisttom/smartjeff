@@ -27,8 +27,48 @@ export interface LogIntegrityReport {
   checkedAt: string;
 }
 
-// Secret key for HMAC log signature (falls back to a standard deterministic key if env not configured)
-const HMAC_SECRET = process.env.DLP_HMAC_SECRET || process.env.AUTH_SECRET || "smartjeff-enterprise-immutable-audit-chain-key-2026";
+const AUDIT_INTEGRITY_KEYS = [
+  "_dlpSignature",
+  "_prevHash",
+  "_dlpProtected",
+  "_signedAt",
+] as const;
+
+/**
+ * The stored metadata includes the integrity envelope. Reconstruct the exact
+ * unsigned metadata that was originally passed to computeLogHash before
+ * verifying the HMAC. This keeps legacy entries with plain metadata working.
+ */
+function unsignedAuditMetadata(metadata: string | null | undefined): string {
+  if (!metadata) return JSON.stringify({});
+  try {
+    const parsed = JSON.parse(metadata);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return metadata;
+    }
+    const copy = { ...parsed } as Record<string, unknown>;
+    for (const key of AUDIT_INTEGRITY_KEYS) delete copy[key];
+    return JSON.stringify(copy);
+  } catch {
+    return metadata;
+  }
+}
+
+/**
+ * Read the signing key on every call. A module-load snapshot would silently
+ * keep using an old key after rotation and made tests depend on import order.
+ * Production validation requires a dedicated DLP_HMAC_SECRET; the AUTH_SECRET
+ * fallback exists only for non-production/local use.
+ */
+function auditHmacSecret(): string {
+  const secret = process.env.DLP_HMAC_SECRET || process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "DLP_HMAC_SECRET (or AUTH_SECRET) must be configured with at least 32 characters"
+    );
+  }
+  return secret;
+}
 
 export class DlpService {
   /**
@@ -194,7 +234,7 @@ export class DlpService {
       new Date(entry.createdAt).toISOString(),
     ].join("|");
 
-    return crypto.createHmac("sha256", HMAC_SECRET).update(rawPayload).digest("hex");
+    return crypto.createHmac("sha256", auditHmacSecret()).update(rawPayload).digest("hex");
   }
 
   /**
@@ -214,7 +254,10 @@ export class DlpService {
 
     for (let i = 0; i < logs.length; i++) {
       const log = logs[i];
-      const expectedHash = this.computeLogHash(log, previousHash);
+      const expectedHash = this.computeLogHash(
+        { ...log, metadata: unsignedAuditMetadata(log.metadata) },
+        previousHash
+      );
 
       // If the log record stores signatureHash or metadata._signature, verify it
       let recordedHash: string | undefined = log.signatureHash || undefined;
@@ -230,7 +273,18 @@ export class DlpService {
         }
       }
 
-      if (recordedHash && recordedHash !== expectedHash) {
+      if (!recordedHash) {
+        return {
+          isValid: false,
+          totalLogsChecked: i + 1,
+          tamperedLogId: log.id,
+          tamperedIndex: i,
+          reason: `ไม่พบลายเซ็นสำหรับล็อก ID ${log.id} (Missing Audit Signature)`,
+          checkedAt: new Date().toISOString(),
+        };
+      }
+
+      if (recordedHash !== expectedHash) {
         return {
           isValid: false,
           totalLogsChecked: i + 1,

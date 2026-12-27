@@ -1,7 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { provisionTenant } from './provision';
 
 describe('Tenant Provisioning Engine', () => {
+  beforeAll(() => {
+    vi.stubEnv('LICENSE_SECRET', 'unit-test-license-secret-that-is-long-enough');
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('should provision new tenant with 14-day trial and valid license', () => {
     const result = provisionTenant({
       companyName: 'บริษัท สยาม ออโต้แมค จำกัด',

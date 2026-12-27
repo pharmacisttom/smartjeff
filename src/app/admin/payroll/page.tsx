@@ -63,7 +63,14 @@ interface Payslip {
 }
 
 export default function AdminPayrollPage() {
-  const [period, setPeriod] = useState<string>("2026-09");
+  const [periodOptions] = useState<string[]>(() => {
+    const now = new Date();
+    return Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    });
+  });
+  const [period, setPeriod] = useState<string>(() => periodOptions[0]);
   const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [loading, setLoading] = useState(true);
   const [calculating, setCalculating] = useState(false);
@@ -93,7 +100,7 @@ export default function AdminPayrollPage() {
   const handleRunPayroll = async () => {
     try {
       setCalculating(true);
-      showLoading("กำลังประมวลผลคำนวณเงินเดือน...", `คำนวณยอดเงินเดือน สถิติเวลา เบี้ยขยัน ประกันสังคม ภาษี สำหรับงวด ${period}`);
+      showLoading("กำลังตรวจสอบสถานะการคำนวณ...", "ระบบจะคำนวณเงินเดือนเมื่อกฎที่ได้รับอนุมัติถูกเชื่อมต่อแล้วเท่านั้น");
 
       const res = await fetch("/api/payroll", {
         method: "POST",
@@ -107,7 +114,7 @@ export default function AdminPayrollPage() {
         showSuccess("ประมวลผลเงินเดือนสำเร็จ!", data.message || `คำนวณยอดเงินเดือนประจำงวด ${period} เรียบร้อยแล้ว`);
         fetchPayroll();
       } else {
-        showError("เกิดข้อผิดพลาดในการคำนวณ", data.message || "ไม่สามารถประมวลผลได้");
+        showError("ยังไม่สามารถคำนวณเงินเดือนได้", data.message || "ไม่สามารถประมวลผลได้");
       }
     } catch (e) {
       closeSwal();
@@ -125,28 +132,28 @@ export default function AdminPayrollPage() {
       รหัสพนักงาน: p.employee.code,
       ชื่อพนักงาน: `${p.employee.prefix || ""} ${p.employee.firstName} ${p.employee.lastName}`,
       ตำแหน่ง: p.employee.position,
-      หน่วยงาน: p.employee.site?.code || "AAM",
-      ชื่อโรงงาน: p.employee.site?.name || "AAM",
+      หน่วยงาน: p.employee.site?.code || "",
+      ชื่อโรงงาน: p.employee.site?.name || "",
       รายเดือน: Number(p.baseSalary),
-      "โอที(1.5) ชม.": p.ot15Hours || p.otHours || 0,
-      "เงินโอที(1.5)": Number(p.ot15Amount || p.otAmount || 0),
-      ค่าเดินทาง: Number(p.travelAllow || 0),
-      เบี้ยขยัน: Number(p.diligence || 0),
-      ค่าตำแหน่ง: Number(p.positionAllow || 0),
-      ค่าโทร: Number(p.phoneAllow || 0),
-      ค่าร้อน: Number(p.heatAllow || 0),
-      รวมรายรับ: Number(p.grossIncome || (p.baseSalary + p.otAmount + p.travelAllow + p.diligence)),
+      "โอที(1.5) ชม.": p.ot15Hours ?? p.otHours ?? 0,
+      "เงินโอที(1.5)": Number(p.ot15Amount ?? p.otAmount ?? 0),
+      ค่าเดินทาง: Number(p.travelAllow ?? 0),
+      เบี้ยขยัน: Number(p.diligence ?? 0),
+      ค่าตำแหน่ง: Number(p.positionAllow ?? 0),
+      ค่าโทร: Number(p.phoneAllow ?? 0),
+      ค่าร้อน: Number(p.heatAllow ?? 0),
+      รวมรายรับ: Number(p.grossIncome ?? (p.baseSalary + p.otAmount + p.travelAllow + p.diligence)),
       "หัก ปกส. 5%": Number(p.socialSec),
       หักภาษี: Number(p.tax),
-      หักเงินสงเคราะห์: Number(p.welfareDeduct || 30),
-      รวมหัก: Number(p.totalDeduct || (p.socialSec + p.tax + (p.welfareDeduct || 30))),
+      หักเงินสงเคราะห์: Number(p.welfareDeduct ?? 0),
+      รวมหัก: Number(p.totalDeduct ?? (p.socialSec + p.tax + (p.welfareDeduct ?? 0))),
       ยอดรับสุทธิ: Number(p.netPay),
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, `Payroll_${period}`);
-    XLSX.writeFile(workbook, `J2K_Payroll_${period}.xlsx`);
+    XLSX.writeFile(workbook, `Payroll_${period}.xlsx`);
   };
 
   const [showBankExportModal, setShowBankExportModal] = useState(false);
@@ -210,7 +217,7 @@ export default function AdminPayrollPage() {
       const header = "ลำดับ,รหัสพนักงาน,คำนำหน้า,ชื่อ,นามสกุล,เลขประจำตัวประชาชน,ธนาคาร,เลขที่บัญชี,ยอดเงินสุทธิ,งวดเดือน,โรงงาน\r\n";
       const rows = filteredPayslips
         .map((p, idx) => {
-          return `${idx + 1},"${p.employee.code}","${p.employee.prefix || ""}","${p.employee.firstName}","${p.employee.lastName}","${p.employee.idCardNo || ""}","${p.employee.bankName || "กสิกรไทย"}","${p.employee.bankAccount || ""}","${Number(p.netPay).toFixed(2)}","${period}","${p.employee.site?.code || "AAM"}"`;
+          return `${idx + 1},"${p.employee.code}","${p.employee.prefix || ""}","${p.employee.firstName}","${p.employee.lastName}","${p.employee.idCardNo || ""}","${p.employee.bankName || ""}","${p.employee.bankAccount || ""}","${Number(p.netPay).toFixed(2)}","${period}","${p.employee.site?.code || ""}"`;
         })
         .join("\r\n");
       content = bom + header + rows;
@@ -272,22 +279,23 @@ export default function AdminPayrollPage() {
         <div className="space-y-1">
           <div className="flex items-center space-x-2 text-indigo-400 text-xs font-semibold uppercase tracking-widest">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Payroll Engine Console (J2K Housekeeping)</span>
+            <span>Payroll Records Console</span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight">ศูนย์คำนวณเงินเดือนพนักงาน J2K</h1>
+          <h1 className="text-2xl font-black tracking-tight">ทะเบียนเงินเดือนและสลิป</h1>
           <p className="text-sm text-slate-300">
-            คำนวณเงินเดือนอัตโนมัติ 32 รายการ: ฐานเงินเดือน, ค่า OT, ค่าเดินทาง, เบี้ยขยัน, ค่าตำแหน่ง/โทร, ประกันสังคม และหักเงินสงเคราะห์
+            ดูรายการสลิปที่มีอยู่จริงตามงวด — การคำนวณอัตโนมัติถูกปิดจนกว่ากฎค่าจ้าง ภาษี และประกันสังคมจะได้รับการอนุมัติและเชื่อมต่อข้อมูลจริง
           </p>
         </div>
 
         <div className="flex items-center space-x-3">
           <button
             onClick={handleRunPayroll}
-            disabled={calculating}
-            className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm px-5 py-3 rounded-2xl shadow-lg transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            disabled
+            title="ยังไม่เปิดใช้การคำนวณเงินเดือนอัตโนมัติ"
+            className="flex items-center space-x-2 bg-slate-600 text-slate-300 font-bold text-sm px-5 py-3 rounded-2xl shadow-lg cursor-not-allowed"
           >
             <Calculator className="w-4 h-4" />
-            <span>{calculating ? "กำลังคำนวณ..." : "ประมวลผลเงินเดือนงวดนี้"}</span>
+            <span>คำนวณอัตโนมัติยังไม่เปิดใช้</span>
           </button>
         </div>
       </div>
@@ -305,9 +313,11 @@ export default function AdminPayrollPage() {
             onChange={(e) => setPeriod(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-surface-border bg-surface-bg text-content-primary font-bold text-xs outline-none focus:border-brand-500"
           >
-            <option value="2026-09">กันยายน 2026 (2026-09)</option>
-            <option value="2026-08">สิงหาคม 2026 (2026-08)</option>
-            <option value="2026-07">กรกฎาคม 2026 (2026-07)</option>
+            {periodOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -440,7 +450,7 @@ export default function AdminPayrollPage() {
                     <td className="py-3 px-3 text-content-secondary">
                       <div>{p.employee.position}</div>
                       <span className="text-[10px] text-brand-600 font-bold bg-brand-50 dark:bg-brand-950/40 px-1.5 py-0.5 rounded">
-                        {p.employee.site?.code || "AAM"}
+                        {p.employee.site?.code || "—"}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right font-medium text-content-primary">
@@ -470,7 +480,7 @@ export default function AdminPayrollPage() {
                       <button
                         onClick={() => setActiveModalSlip(p)}
                         className="p-1.5 rounded-lg bg-surface-subtle hover:bg-brand-50 hover:text-brand-600 text-content-secondary transition-colors cursor-pointer"
-                        title="ดูใบสลิปเงินเดือน J2K"
+                        title="ดูรายละเอียดสลิปเงินเดือน"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
@@ -483,7 +493,7 @@ export default function AdminPayrollPage() {
         )}
       </div>
 
-      {/* OFFICIAL J2K PAYSLIP MODAL (Matching Slip Sheet) */}
+      {/* Payslip detail modal */}
       {activeModalSlip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
           <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full p-6 md:p-8 shadow-2xl relative my-8 border border-slate-200">
@@ -498,13 +508,10 @@ export default function AdminPayrollPage() {
             {/* Official Header */}
             <div className="text-center border-b-2 border-slate-800 pb-3 space-y-0.5">
               <h3 className="text-lg md:text-xl font-black text-slate-900">
-                บริษัท เจทูเค เฮ้าส์คีพปิ้ง เซอร์วิส จำกัด
+                สลิปเงินเดือน / Payslip
               </h3>
               <p className="text-xs font-semibold text-slate-600">
-                J2K Housekeeping Service Co., Ltd.
-              </p>
-              <p className="text-[11px] text-slate-500">
-                235 หมู่ที่ 4 ตำบลปลวกแดง อำเภอปลวกแดง จังหวัดระยอง 21140 โทรศัพท์ 097-253-9456
+                ข้อมูลจากรายการเงินเดือนที่บันทึกในระบบ
               </p>
             </div>
 
@@ -532,11 +539,11 @@ export default function AdminPayrollPage() {
               </div>
               <div>
                 <span className="font-bold text-slate-700">หมายเลขบัตรผู้เสียภาษี: </span>
-                <span className="font-mono">{activeModalSlip.employee.idCardNo || "1-4603-00011-72-0"}</span>
+                <span className="font-mono">{activeModalSlip.employee.idCardNo || "—"}</span>
               </div>
               <div className="text-right">
                 <span className="font-bold text-slate-700">หน่วยงาน: </span>
-                <span className="font-semibold text-blue-700">{activeModalSlip.employee.site?.name || "AAM"}</span>
+                <span className="font-semibold text-blue-700">{activeModalSlip.employee.site?.name || "—"}</span>
               </div>
             </div>
 
@@ -818,11 +825,11 @@ export default function AdminPayrollPage() {
                   <div className="flex items-center justify-between border-b border-slate-300 pb-3">
                     <div className="flex items-center space-x-3">
                       <div className="w-10 h-10 rounded-xl bg-blue-700 text-white font-black text-lg flex items-center justify-center">
-                        J2K
+                        SO
                       </div>
                       <div>
                         <h4 className="font-black text-base text-slate-900 leading-tight">
-                          บริษัท เจทูเค เฮ้าส์คีพปิ้ง เซอร์วิส จำกัด
+                          สลิปเงินเดือน / Payslip
                         </h4>
                         <p className="text-[11px] text-slate-500">
                           ใบแจ้งยอดเงินเดือนและค่าจ้าง (Payslip) • งวด {period}
@@ -831,7 +838,7 @@ export default function AdminPayrollPage() {
                     </div>
                     <div className="text-right text-xs">
                       <span className="font-mono font-bold text-slate-800">ลำดับที่: {idx + 1}</span>
-                      <p className="text-[10px] text-slate-500">โรงงาน: {slip.employee.site?.code || "AAM"}</p>
+                      <p className="text-[10px] text-slate-500">หน่วยงาน: {slip.employee.site?.code || "—"}</p>
                     </div>
                   </div>
 

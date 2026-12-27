@@ -10,16 +10,41 @@ const PUBLIC_PATHS = [
   "/api/auth/session",
   "/api/auth/debug-session",
   "/api/ping",
+  "/api/ready",
   "/api/v1/employees",
   "/_next",
   "/favicon",
   "/manifest",
   "/offline",
-  "/tomvis",
   "/about-developer",
   "/sw.js",
   "/workbox",
 ];
+
+// Top-level routes rendered by the (admin) route group plus /admin and the
+// operator-only console. EMPLOYEE sessions must not reach these pages.
+const EMPLOYEE_FORBIDDEN_PREFIXES = [
+  "/admin",
+  "/api/admin",
+  "/api/security",
+  "/superadmin",
+  "/settings",
+  "/support",
+  "/roi",
+  "/documents",
+  "/operations",
+  "/expenses",
+  "/compliance",
+  "/alerts",
+  "/engagement",
+  "/training",
+  "/reports",
+  "/vendor",
+];
+
+function matchesPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(prefix + "/");
+}
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -68,7 +93,7 @@ export async function middleware(req: NextRequest) {
 
   // Route protection: admin paths require management / non-employee roles
   const isEmployeeOnly = session.role === "EMPLOYEE" || session.type === "EMPLOYEE";
-  if ((pathname.startsWith("/admin") || pathname.startsWith("/api/admin") || pathname.startsWith("/api/security")) && isEmployeeOnly) {
+  if (isEmployeeOnly && EMPLOYEE_FORBIDDEN_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     return NextResponse.redirect(new URL(getDefaultRouteForRole(session.role), req.url));
   }

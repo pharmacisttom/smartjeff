@@ -94,10 +94,18 @@ export class AttendanceService {
     });
   }
 
-  static async approveOrReject(ids: string[], action: "APPROVE" | "REJECT", approvedBy?: string) {
+  static async approveOrReject(
+    ids: string[],
+    action: "APPROVE" | "REJECT",
+    approvedBy?: string,
+    employeeSiteId?: string | null
+  ) {
     const isApproved = action === "APPROVE";
     return prisma.attendance.updateMany({
-      where: { id: { in: ids } },
+      where: {
+        id: { in: ids },
+        ...(employeeSiteId ? { employee: { siteId: employeeSiteId } } : {}),
+      },
       data: {
         isApproved,
         approvalStatus: isApproved ? "APPROVED" : "REJECTED",

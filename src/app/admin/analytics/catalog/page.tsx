@@ -29,7 +29,7 @@ export default function AnalyticsCatalogPage() {
       <EnterpriseModuleHeader
         badge="ANALYTICS / ENTERPRISE DATA CATALOG"
         title="พจนานุกรมข้อมูลและโครงสร้างข้อมูลองค์กร (Data Catalog)"
-        description="พจนานุกรมข้อมูลและโครงสร้างตารางข้อมูลในระบบ SmartJeff เพื่อการทำ BI และ Data Analytics"
+        description="รายการอ้างอิงโมเดลข้อมูลหลักในโครงสร้าง Prisma (ไม่ใช่สถานะการใช้งานหรือหลักฐานคุณภาพข้อมูล)"
         breadcrumbs={[
           { label: "การวิเคราะห์ข้อมูล", href: "/admin/analytics" },
           { label: "พจนานุกรมข้อมูล (Catalog)" },
@@ -40,7 +40,7 @@ export default function AnalyticsCatalogPage() {
 
       <div className="bg-surface-card border border-surface-border rounded-3xl p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-surface-border pb-3">
-          <h2 className="text-sm font-bold text-content-primary">ตารางข้อมูลหลัก (Core Schema Entities)</h2>
+          <h2 className="text-sm font-bold text-content-primary">โมเดลข้อมูลอ้างอิง (Reference Entities)</h2>
           <span className="text-xs text-content-muted">MySQL 8 / Prisma ORM</span>
         </div>
 

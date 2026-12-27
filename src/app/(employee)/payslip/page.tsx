@@ -225,7 +225,7 @@ export default function PayslipPage() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">{t("payslip.ot")} ({activePayslip.otHours || 20} hrs):</span>
+                    <span className="text-slate-600">{t("payslip.ot")} ({activePayslip.otHours ?? 0} hrs):</span>
                     <span className="font-semibold text-amber-700">
                       {Number(activePayslip.ot15Amount || activePayslip.otAmount || 0).toLocaleString()} ฿
                     </span>
@@ -296,15 +296,15 @@ export default function PayslipPage() {
                   <div className="flex justify-between">
                     <span className="text-slate-600">{t("payslip.welfareDeduct")}:</span>
                     <span className="font-semibold text-rose-600">
-                      -{Number(activePayslip.welfareDeduct || 30).toLocaleString()} ฿
+                      -{Number(activePayslip.welfareDeduct ?? 0).toLocaleString()} ฿
                     </span>
                   </div>
                   <div className="border-t border-slate-300 pt-3 flex justify-between font-bold text-sm text-rose-800">
                     <span>{t("payslip.totalDeduct")}:</span>
                     <span>
                       -{Number(
-                        activePayslip.totalDeduct ||
-                        (activePayslip.socialSec + activePayslip.tax + (activePayslip.welfareDeduct || 30))
+                        activePayslip.totalDeduct ??
+                        (activePayslip.socialSec + activePayslip.tax + (activePayslip.welfareDeduct ?? 0))
                       ).toLocaleString()}{" "}
                       ฿
                     </span>

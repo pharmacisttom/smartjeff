@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, requireRole } from "@/lib/auth-jwt";
 import { prisma } from "@/lib/prisma";
-import { PayrollService } from "@/server/services/payroll.service";
+import {
+  PayrollRulesNotApprovedError,
+  PayrollService,
+} from "@/server/services/payroll.service";
 
 export async function GET(req: NextRequest) {
   const auth = await requireSession(req);
@@ -19,8 +22,8 @@ export async function GET(req: NextRequest) {
 
     const payslips = await PayrollService.getPayslips(period, employeeId);
     return NextResponse.json({ payslips, period });
-  } catch (error: any) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ message: "ไม่สามารถโหลดข้อมูลเงินเดือนได้" }, { status: 500 });
   }
 }
 
@@ -38,7 +41,16 @@ export async function POST(req: NextRequest) {
       message: `ประมวลผลเงินเดือนงวด ${body.period} สำเร็จเรียบร้อย (${payslips.length} รายการ)`,
       payslips,
     });
-  } catch (error: any) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+  } catch (error) {
+    if (error instanceof PayrollRulesNotApprovedError) {
+      return NextResponse.json(
+        { code: error.code, message: error.message },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { message: "ไม่สามารถประมวลผลเงินเดือนได้" },
+      { status: 500 }
+    );
   }
 }
