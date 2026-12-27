@@ -43,7 +43,7 @@ public/photos/
 !database/demo-data.sql
 !prisma/migrations/**/migration.sql
 !scripts/recovery/*.sql
-backup/
+/backup/
 *.sql.gz
 
 # Sensitive spreadsheets
