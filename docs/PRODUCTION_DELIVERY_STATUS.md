@@ -3,6 +3,8 @@
 Branch: `feature/production-erp-foundation`  
 Baseline commit ก่อนงานรอบนี้: `8cef380795edf0c47b23b56f1a1ed1321c581087`
 
+> หมายเหตุหลัง push (29 ธ.ค. 2569): commit `18133cc` และ `592df11` ถูก push ขึ้น remote แล้ว และ GitHub Actions run `52114737886` ผ่านทั้ง MySQL 8.0 และ 8.4 ข้อความด้านล่างที่ระบุว่า “ยังไม่ได้ commit/push” หรือ “ยังไม่ได้รัน CI” เป็นสถานะ ณ 27 ธ.ค. ก่อน push; RC01 actual legacy baseline ยังคง BLOCKED
+
 ## สรุปผู้บริหาร
 
 รอบนี้ยกระดับจากต้นแบบที่มีหน้าจอสาธิตหลายส่วนเป็น **production foundation ที่ดีพลอยแบบควบคุมได้จริงในทางเทคนิค** และปิดหน้าจอที่สร้างความมั่นใจเท็จหรือเสี่ยงต่อข้อมูลผิด

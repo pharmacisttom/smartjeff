@@ -79,6 +79,7 @@ npm run build
 ## เอกสารสำคัญ
 
 - [สถานะส่งมอบและข้อจำกัด](docs/PRODUCTION_DELIVERY_STATUS.md)
+- [ทบทวนช่องว่างและสิ่งที่ต้องสร้างเพิ่ม 29 ธันวาคม](docs/SMARTOP_GAP_REASSESSMENT_20261229.md)
 - [คู่มือ VPS](docs/VPS_DEPLOYMENT_GUIDE.md)
 - [ฐานข้อมูล, migration, backup และ restore](docs/DATABASE.md)
 - [ข้อกำหนดความปลอดภัยของฐานข้อมูล](database/SECURITY.md)

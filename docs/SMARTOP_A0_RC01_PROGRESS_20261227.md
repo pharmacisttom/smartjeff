@@ -2,6 +2,8 @@
 
 ## สถานะ Git และหลักฐานก่อนแก้
 
+> หมายเหตุหลัง push (29 ธ.ค. 2569): commit `18133cc` และ `592df11` ถูก push ขึ้น `origin/feature/production-erp-foundation` แล้ว และ CI run `52114737886` ผ่าน MySQL 8.0/8.4 ข้อความด้านล่างเกี่ยวกับ HEAD `8cef380` และ “ไม่มี commit/push/CI” เป็นสถานะก่อน push; actual-baseline migration ยัง NOT RUN และ RC01 ยัง BLOCKED
+
 - Branch: `feature/production-erp-foundation`
 - Local HEAD และ `origin/feature/production-erp-foundation` ตรงกันที่ `8cef380795edf0c47b23b56f1a1ed1321c581087`
 - `git fetch origin` สำเร็จ; ไม่มี commit ใหม่บน remote
